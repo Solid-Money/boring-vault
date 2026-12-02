@@ -48,9 +48,13 @@ contract MigrationV3Test is V3MigrationFixture {
         SpendingLimit memory before = SolidCashModuleV2Setters(address(v2)).applicableSpendingLimit(address(mover));
         assertEq(before.spentToday, 1_500e6, "precondition: spent on v2");
 
+        // `_move` inlined: the expectation binds to the next call, which must be `registerSafe`.
+        mover.disableModule(address(v2));
+        mover.enableModule(address(module));
         vm.expectEmit(true, true, false, true, address(module));
         emit SafeMigrated(address(mover), address(v2), Mode.Credit, 0, true);
-        _move(mover);
+        vm.prank(address(mover));
+        module.registerSafe(0, 0, 0);
 
         assertTrue(module.isRegistered(address(mover)), "not registered on v3");
         assertEq(uint8(module.getMode(address(mover))), uint8(Mode.Credit), "credit mode not carried");

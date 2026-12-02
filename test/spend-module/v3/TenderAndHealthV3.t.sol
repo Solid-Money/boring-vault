@@ -117,9 +117,10 @@ contract TenderAndHealthV3Test is V3Fixture {
      *      this position under water — below the floor the feed reads as unusable, not as cheap.
      */
     function test_pokeHealth_stampsAfterFeedRecovers() external {
+        // The feed goes down first: booked while it is up, the forced spend itself stamps.
+        provider.setUsable(address(soUSD), false);
         _makeGenuinelyUnhealthy();
 
-        provider.setUsable(address(soUSD), false);
         module.pokeHealth(address(safe));
         assertEq(module.unhealthySince(address(safe)), 0, "stamped during the outage");
 

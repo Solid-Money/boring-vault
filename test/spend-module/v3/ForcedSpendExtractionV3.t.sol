@@ -180,6 +180,11 @@ contract ForcedSpendExtractionV3Test is V3Fixture {
         uint256 treasurySoUsdBefore = soUSD.balanceOf(treasury);
         uint256 safeCollateralBefore = module.collateralOf(address(safe), address(soUSD));
 
+        // Unbacked, as the attack needs: with its loose balance in reach the lock would cover it.
+        uint256 drained = soUSD.balanceOf(address(safe)) - 1_000e6;
+        vm.prank(address(safe));
+        soUSD.transfer(outsider, drained);
+
         vm.prank(attacker);
         module.bookForcedSpend(address(safe), bytes32("attack"), 25_000e6, _pref(address(soUSD)));
 

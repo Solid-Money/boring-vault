@@ -279,8 +279,10 @@ contract UpgradeAndInitV3Test is V3Fixture {
         SpendingLimit memory limit = module.applicableSpendingLimit(address(safe));
         Params memory params = module.getParams();
 
+        // Built first: deploying inside the call's arguments would consume the prank.
+        address next = _newCoreImpl();
         vm.prank(owner);
-        module.upgradeToAndCall(_newCoreImpl(), "");
+        module.upgradeToAndCall(next, "");
 
         assertEq(module.debtUsd(address(safe)), debt, "debt moved");
         assertEq(module.collateralOf(address(safe), address(soUSD)), escrow, "escrow moved");
@@ -304,8 +306,10 @@ contract UpgradeAndInitV3Test is V3Fixture {
 
     /// @dev The reentrancy guard lives in its own namespace and keeps working across an upgrade.
     function test_upgrade_keepsTheReentrancyGuardUsable() external {
+        // Built first: deploying inside the call's arguments would consume the prank.
+        address next = _newCoreImpl();
         vm.prank(owner);
-        module.upgradeToAndCall(_newCoreImpl(), "");
+        module.upgradeToAndCall(next, "");
 
         vm.prank(spender);
         module.spend(address(safe), bytes32("d1"), _pref(address(usdt)), _amount(10e6));
