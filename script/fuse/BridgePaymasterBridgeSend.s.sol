@@ -196,7 +196,7 @@ abstract contract BridgePaymasterFuseBase is Script {
     function _assertConfigured(BridgePaymaster pm) internal view {
         require(pm.voucherSigner() != address(0), "voucher signer not set");
         require(pm.feeRecipient() != address(0), "fee recipient not set");
-        require(pm.dailyFeeBudget() != 0, "daily fee budget is 0 - every bridgeSend would revert");
+        require(pm.dailyFeeBudget() != 0, "daily fee budget is 0 - every bridgeSend and sponsor* call would revert");
         require(_configCalls(pm).length == 0, "targets, caps or routes do not match the config");
 
         (, string memory name, string memory version, uint256 chainId, address verifyingContract,,) = pm.eip712Domain();
@@ -294,7 +294,8 @@ abstract contract BridgePaymasterFuseBase is Script {
  * @dev Env:
  *        VOUCHER_SIGNER     the backend key that signs vouchers
  *        FEE_RECIPIENT      where the fee taken in USDC.e / USDT goes
- *        DAILY_FEE_BUDGET   whole FUSE bridgeSend may front per UTC day, e.g. 20000
+ *        DAILY_FEE_BUDGET   whole FUSE the paymaster may pay per UTC day, across bridgeSend
+ *                           and the sponsor* entrypoints, e.g. 20000
  *        TEST_FUNDING       optional: whole FUSE to send from the deployer for testing (default 0)
  *
  *      Dry run (deploys nothing):

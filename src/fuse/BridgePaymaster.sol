@@ -205,9 +205,14 @@ contract BridgePaymaster is
     mapping(address => uint256) public maxSponsoredAmount;
 
     /**
-     * @notice Most native fee `bridgeSend` may front per UTC day.
-     * @dev Each send repays its fee in tokens, so in normal operation this is never approached.
-     *      It is the backstop for a leaked `voucherSigner` key, which could sign a zero `feeLD`.
+     * @notice Most native fee this contract may pay per UTC day, across `bridgeSend` and every
+     *         `sponsor*` entrypoint.
+     * @dev The `sponsor*` entrypoints are open to any caller (see their NatSpec), so a per-call
+     *      `minSponsoredAmount` alone does not stop a caller churning real amounts to burn the
+     *      balance (Nov 2 2026: 467 zero-share `sponsorBridge` calls drained the mainnet proxy).
+     *      This budget caps that loss per day. For `bridgeSend`, which repays its fee in tokens,
+     *      it is the backstop for a leaked `voucherSigner` key, which could sign a zero `feeLD`.
+     *      Size it for both: a day of legitimate sponsored traffic plus bridgeSend's fronting.
      */
     uint256 public dailyFeeBudget;
 
@@ -347,6 +352,14 @@ contract BridgePaymaster is
 
     // ================================= SPONSORED OPERATIONS =================================
 
+    // The five `sponsor*` entrypoints take no caller check on purpose. Their callers are users'
+    // ERC-4337 smart accounts, which are created on demand and cannot be listed ahead of time,
+    // and each call moves only the caller's own assets (pulled with the caller's approval), so
+    // a caller cannot reach anyone else's funds. What an outsider can spend is this contract's
+    // native balance, through the fee. That is bounded by `targetKind` (owner-registered
+    // targets only), `minSponsoredAmount` (no dust), `_requireNoOptions` (no caller-sized fee),
+    // and `dailyFeeBudget` (the most lost in a day).
+
     /**
      * @notice Bridge vault shares owned by the caller to another chain, paying the LayerZero fee.
      * @dev Pulls `shareAmount` shares from the caller, so the caller must have approved this
@@ -365,6 +378,7 @@ contract BridgePaymaster is
 
         fee = IBridgeTeller(teller).previewFee(shareAmount, to, bridgeWildCard, NATIVE_FEE_TOKEN);
         if (fee > address(this).balance) revert InsufficientBalance();
+        _spendDailyFee(fee);
 
         IBridgeTeller(teller).bridge{value: fee}(shareAmount, to, bridgeWildCard, NATIVE_FEE_TOKEN, fee);
 
@@ -396,6 +410,7 @@ contract BridgePaymaster is
         // teller will quote internally, and is passed as `maxFee` so any drift reverts.
         fee = IBridgeTeller(teller).previewFee(0, to, bridgeWildCard, NATIVE_FEE_TOKEN);
         if (fee > address(this).balance) revert InsufficientBalance();
+        _spendDailyFee(fee);
 
         IBridgeTeller(teller).depositAndBridge{value: fee}(
             depositAsset, depositAmount, minimumMint, to, bridgeWildCard, NATIVE_FEE_TOKEN, fee
@@ -423,6 +438,7 @@ contract BridgePaymaster is
 
         fee = IOFT(oft).quoteSend(sendParam, false).nativeFee;
         if (fee > address(this).balance) revert InsufficientBalance();
+        _spendDailyFee(fee);
 
         ICardDepositManager(manager).depositUsingStargate{value: fee}(
             oft, msg.sender, sendParam, fee, address(this)
@@ -449,6 +465,7 @@ contract BridgePaymaster is
 
         fee = IOFT(oft).quoteSend(sendParam, false).nativeFee;
         if (fee > address(this).balance) revert InsufficientBalance();
+        _spendDailyFee(fee);
 
         ICardDepositManager(manager).swapAndDepositUsingStargate{value: fee}(
             oft, msg.sender, amountIn, sendParam, fee, address(this)
@@ -476,6 +493,7 @@ contract BridgePaymaster is
 
         fee = IOFT(oft).quoteSend(sendParam, false).nativeFee;
         if (fee > address(this).balance) revert InsufficientBalance();
+        _spendDailyFee(fee);
 
         IFastWithdrawManager(manager).swapAndWithdrawUsingStargate{value: fee}(
             oft, msg.sender, amountIn, sendParam, fee, address(this)
