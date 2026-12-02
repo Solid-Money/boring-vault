@@ -70,6 +70,13 @@ contract DeploySpendModule is SpendModuleVerifier {
 
         _record();
 
+        // A skipped handover to a separate owner leaves the deployer holding everything, which the
+        // ownership checks reject by design. Verify after HandOverOwnership.s.sol instead.
+        if (_handoverPending()) {
+            console.log("\nVerification deferred: run HandOverOwnership.s.sol, then VerifySpendModule.s.sol.");
+            return;
+        }
+
         // Same checks as VerifySpendModule.s.sol, run inline so a bad deployment fails this script
         // rather than being discovered later.
         verify(
@@ -285,8 +292,19 @@ contract DeploySpendModule is SpendModuleVerifier {
      *      Grant before renounce on the provider, or the proxy becomes permanently unadministrable and
      *      un-upgradeable. Module last, because it gates redoing any of the rest.
      */
+    function _handoverPending() private view returns (bool) {
+        return vm.envOr("SKIP_HANDOVER", false) && d.finalOwner != d.deployer;
+    }
+
     function _maybeHandOver() private {
         if (vm.envOr("SKIP_HANDOVER", false) || d.finalOwner == d.deployer) {
+            // Ownership stays with the deployer, but a separate price admin still needs its role:
+            // the provider was initialised with the deployer alone.
+            bytes32 PRICE_ADMIN = keccak256("PRICE_ADMIN_ROLE");
+            if (d.priceAdmin != d.deployer && !d.provider.hasRole(PRICE_ADMIN, d.priceAdmin)) {
+                d.provider.grantRole(PRICE_ADMIN, d.priceAdmin);
+                console.log("\n  PRICE_ADMIN_ROLE ->", d.priceAdmin);
+            }
             console.log("\nWARNING: handover skipped - the deployer still owns everything.");
             console.log("         Run HandOverOwnership.s.sol before this is used with real funds.");
             return;

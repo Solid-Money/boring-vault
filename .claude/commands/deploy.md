@@ -16,6 +16,7 @@ Deploy contracts for the Boring Vault system. The deployment scripts are in `scr
 Before deploying:
 - Verify `.env` has the correct `PRIVATE_KEY` and RPC URLs set
 - Check that contract addresses in the script configs are correct for the target network
+- Before step 0, confirm with the user that `ownerAddress` in `00_deployRolesAuthority.js` (hardcoded) is the intended owner of the new authority, and update it first if not: whoever it names is the only key that can configure the authority afterwards
 - Confirm the target network with the user (default: Fuse, chainId 122)
 
 Run with: `npx hardhat run scripts/MVP/<script> --network <network>`

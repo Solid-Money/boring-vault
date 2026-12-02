@@ -214,7 +214,7 @@ either spender.
 
 ### Step D — grant the roles (OWNER multisig)
 
-Fourteen `setRoleCapability` calls and three `setUserRole` calls (five when `SPENDER` or
+Twelve `setRoleCapability` calls and three `setUserRole` calls (five when `SPENDER` or
 `GUARDIAN` does not already hold its v1 role), all printed by step C with their
 calldata. Every capability targets the **core's** address, including the ones implemented in the
 setters half: callers always reach the setters through the core's fallback, so the core is the

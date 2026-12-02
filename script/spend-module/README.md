@@ -121,7 +121,9 @@ the script if any allowlisted token stops pricing inside the module's band or mo
 across the upgrade. Like the deploy, that check runs in Forge's simulation before anything is sent,
 so a regression stops the broadcast. It is not a rollback: if the upgrade transaction is mined and a
 later step fails, the proxy stays upgraded, and the fix is another `upgradeToAndCall` back to the
-previous implementation (recorded as `SolidPriceProviderImplementation`). The module's band is what makes a hostile or buggy provider implementation
+previous implementation. Capture that address from the proxy's ERC-1967 slot **before** upgrading,
+because the upgrade overwrites `SolidPriceProviderImplementation` in the deployment record:
+`cast storage <proxy> 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc --rpc-url fuse`. The module's band is what makes a hostile or buggy provider implementation
 survivable, so that is the check worth gating on.
 
 **It does not validate storage layout.** `openzeppelin-foundry-upgrades` is vendored in `lib/` but
