@@ -3,8 +3,9 @@
 Deploys `SolidPriceProvider`, `SolidCashModule` and `SolidCashLens`, plus the
 `FuseRolesAuthority` that governs them.
 
-Phase 1 target is Fuse (chainId 122) with soUSD as the only spendable asset. USDC gets a
-price feed because soUSD's accountant is denominated in it, not because it is spendable.
+Phase 1 target is Fuse (chainId 122) with USDC, USDT and soUSD as the spendable assets, the
+same set as the Forge config and the live module. USDC's feed also serves as soUSD's base,
+because soUSD's accountant is denominated in it.
 
 ## Before you start
 

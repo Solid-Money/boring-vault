@@ -2,9 +2,10 @@
  * Deployment parameters for the Solid card spend module (SolidPriceProvider +
  * SolidCashModule + SolidCashLens).
  *
- * Phase 1 scope is soUSD on Fuse only. USDC is configured in the price provider not
- * because it is spendable, but because soUSD's accountant is denominated in it and the
- * provider prices a Veda share as `exchangeRate x price(baseAsset)`.
+ * Spendable assets on Fuse: USDC, USDT and soUSD - the same set as `spendTokens()` in
+ * script/spend-module/SpendModuleConfig.sol and the live module's allowlist, so either path
+ * verifies a deployment made by the other. USDC's feed is also soUSD's base: the provider
+ * prices a Veda share as `exchangeRate x price(baseAsset)`.
  *
  * The numbers below mirror `test/spend-module/SolidCashModuleFuseFork.t.sol`, which is the
  * only configuration exercised against the live Fuse contracts.
@@ -38,12 +39,14 @@ const FUSE_MAX_MONTHLY_LIMIT_USD = FUSE_MAX_DAILY_LIMIT_USD.mul(MONTHLY_LIMIT_MU
 
 const fuse = {
   // ── External addresses (Fuse, chainId 122) ──────────────────────────────────
-  // soUSD: the LayerZero OFT share token users hold and the only spendable asset in phase 1.
+  // soUSD: the LayerZero OFT share token users hold.
   soUsd: '0x75333830E7014e909535389a6E5b0C02aA62ca27',
   // Reached via the Fuse soUSD teller's `accountant()`. base = USDC-on-Fuse, 6 decimals.
   soUsdAccountant: '0x47A5e832E1178726dd13AdD762774A704878AD98',
-  // USDC on Fuse — soUSD's accountant base asset.
+  // USDC on Fuse — soUSD's accountant base asset, and spendable itself.
   usdc: '0xc6Bc407706B7140EE8Eef2f86F9504651b63e7f9',
+  // USDT on Fuse, spendable.
+  usdt: '0x3695Dd1D1D43B794C0B13eb8be8419Eb3ac22bf7',
 
   // ── Roles and ownership ─────────────────────────────────────────────────────
   // Every `set*` on the module and the price provider's PRICE_ADMIN/UPGRADER roles should
@@ -130,7 +133,24 @@ const fuse = {
     // haircutBps is quote-only: it makes `spendableUsd` more conservative and does not
     // limit what `spend` collects. 0 is right for a stable-denominated share; a volatile
     // asset needs a real buffer here.
+    //
+    // The stables' band matches their provider band (3%). A STABLE feed is a constant, so
+    // neither band detects a depeg on its own; see SpendModuleConfig.sol.
     spendTokens: [
+      {
+        name: 'USDC',
+        address: '0xc6Bc407706B7140EE8Eef2f86F9504651b63e7f9',
+        haircutBps: 0,
+        minPriceUsd: usd(0.97),
+        maxPriceUsd: usd(1.03),
+      },
+      {
+        name: 'USDT',
+        address: '0x3695Dd1D1D43B794C0B13eb8be8419Eb3ac22bf7',
+        haircutBps: 0,
+        minPriceUsd: usd(0.97),
+        maxPriceUsd: usd(1.03),
+      },
       {
         name: 'soUSD',
         address: '0x75333830E7014e909535389a6E5b0C02aA62ca27',
@@ -148,6 +168,21 @@ const fuse = {
     {
       name: 'USDC',
       token: '0xc6Bc407706B7140EE8Eef2f86F9504651b63e7f9',
+      config: {
+        kind: 1, // PriceFeedKind.STABLE
+        tokenDecimals: 6,
+        baseDecimals: 0,
+        maxStaleness: 0,
+        source: ethers.constants.AddressZero,
+        baseAsset: ethers.constants.AddressZero,
+        pegPriceUsd: usd(1),
+        minPriceUsd: usd(0.97),
+        maxPriceUsd: usd(1.03),
+      },
+    },
+    {
+      name: 'USDT',
+      token: '0x3695Dd1D1D43B794C0B13eb8be8419Eb3ac22bf7',
       config: {
         kind: 1, // PriceFeedKind.STABLE
         tokenDecimals: 6,

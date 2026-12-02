@@ -28,7 +28,7 @@ import {MockSafe} from "./mocks/MockSafe.sol";
  *      distinction on-chain is what stops a future change from quietly reintroducing the assumption
  *      that an accountant's base asset is worth a dollar.
  *
- * Run with: forge test --match-contract SolidCashModuleFuseForkTest --fork-url https://rpc.fuse.io
+ * Run with: forge test --skip script --match-contract SolidCashModuleFuseForkTest --fork-url https://rpc.fuse.io
  */
 contract SolidCashModuleFuseForkTest is Test {
     /// @dev soUSD on Fuse - the LayerZero OFT share token users hold.
@@ -179,6 +179,25 @@ contract SolidCashModuleFuseForkTest is Test {
         // And it must be refused rather than mispriced while WETH has no configured feed.
         (, bool usable) = provider.priceUsd(SOETH);
         assertFalse(usable, "soETH must be unpriceable until WETH has a market feed");
+
+        // The read above is unusable simply because soETH has no config yet. What actually stops it
+        // being configured over an unpriced WETH is the provider's base check, exercised here.
+        vm.prank(owner);
+        vm.expectRevert(SolidPriceProvider.BaseAssetNotConfigured.selector);
+        provider.setTokenConfig(
+            SOETH,
+            PriceFeedConfig({
+                kind: PriceFeedKind.VEDA_ACCOUNTANT,
+                tokenDecimals: 18,
+                baseDecimals: 18,
+                maxStaleness: 7 days,
+                source: SOETH_ACCOUNTANT,
+                baseAsset: WETH,
+                pegPriceUsd: 0,
+                minPriceUsd: 100e6,
+                maxPriceUsd: 20_000e6
+            })
+        );
     }
 
     /// @dev Composition through the real accountant, with WETH given a stand-in price.

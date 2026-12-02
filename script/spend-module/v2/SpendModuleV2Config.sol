@@ -582,9 +582,16 @@ abstract contract SpendModuleV2Config is Script {
 
     // ========================================= KEYS AND EXTERNAL WIRING =========================================
 
-    /// @notice Owns the module and the authority, and holds UPGRADER_ROLE on the provider.
+    /**
+     * @notice Owns the module and the authority, and holds UPGRADER_ROLE on the provider.
+     * @dev Required, no default. The old default (0x3B69…779B) was a deployer EOA, not the owner:
+     *      on Fuse the authority, v1 and v2 are owned by the multisig
+     *      0xBA308f2919aa20fbD58fc7406451077fe32F1F29, and Base uses a different owner again. A
+     *      default that silently names the wrong address points rehearsal at the wrong upgrader and
+     *      the handover at the wrong account, so the operator must state it.
+     */
     function owner() internal view returns (address) {
-        return vm.envOr("OWNER", 0x3B694d634981Ace4B64a27c48bffe19f1447779B);
+        return _requireEnvAddress("OWNER");
     }
 
     /// @notice Backend sweep key. Holds `SPENDER_ROLE` on BOTH modules — one backend, two cohorts.

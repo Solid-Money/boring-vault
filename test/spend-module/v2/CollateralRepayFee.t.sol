@@ -238,10 +238,24 @@ contract SizeCollateralRepayTest is Test {
         feeBps = uint16(bound(feeBps, 0, 5_000));
         uint256 unit = 10 ** decimals;
 
+        uint256 principal = Math.mulDiv(amountUsd, unit, price, Math.Rounding.Ceil);
+        uint256 fullFee = Math.mulDiv(principal, feeBps, MAX_BPS, Math.Rounding.Ceil);
+
+        // The only legitimate revert: the request is capped at `available`, and what is available
+        // retires no debt at all (nothing escrowed, or less than one USD unit after the fee).
+        bool expectAmountZero = principal + fullFee > available
+            && (available == 0
+                || Math.mulDiv(available, price * MAX_BPS, unit * (MAX_BPS + feeBps), Math.Rounding.Floor) == 0);
+
         (bool ok, bytes memory ret) = address(this).call(
             abi.encodeCall(this.size, (amountUsd, price, unit, available, feeBps))
         );
-        vm.assume(ok);
+        if (!ok) {
+            assertTrue(expectAmountZero, "unexpected sizing revert");
+            assertEq(bytes4(ret), SolidCreditMathLib.AmountZero.selector, "wrong revert");
+            return;
+        }
+        assertFalse(expectAmountZero, "sized a repayment that retires nothing");
         (uint256 tokenAmount, uint256 feeAmount, uint256 creditedUsd) = abi.decode(ret, (uint256, uint256, uint256));
 
         assertLe(tokenAmount, available, "debited more than escrowed");
@@ -251,8 +265,6 @@ contract SizeCollateralRepayTest is Test {
         // The principal left after the fee always covers the credit, at the module's own price.
         assertGe(Math.mulDiv(tokenAmount - feeAmount, price, unit, Math.Rounding.Floor), creditedUsd, "principal");
 
-        uint256 principal = Math.mulDiv(amountUsd, unit, price, Math.Rounding.Ceil);
-        uint256 fullFee = Math.mulDiv(principal, feeBps, MAX_BPS, Math.Rounding.Ceil);
         if (principal + fullFee <= available) {
             assertEq(creditedUsd, amountUsd, "uncapped credit");
             assertEq(feeAmount, fullFee, "uncapped fee");

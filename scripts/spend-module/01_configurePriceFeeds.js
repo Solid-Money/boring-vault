@@ -28,10 +28,20 @@ run('01_configurePriceFeeds', async () => {
   const PRICE_ADMIN_ROLE = ethers.utils.id('PRICE_ADMIN_ROLE')
   const [signer] = await ethers.getSigners()
   const canSend = await provider.hasRole(PRICE_ADMIN_ROLE, signer.address)
-  const sender = canSend ? signer.address : config.owner
+  // Queued calls go to the price admin, not the owner: after handover with split keys the
+  // owner holds UPGRADER_ROLE but not PRICE_ADMIN_ROLE and could not execute them.
+  const priceAdmin = config.priceAdmin || config.owner
+  const sender = canSend ? signer.address : priceAdmin
 
   if (!canSend) {
-    console.log('Signer does not hold PRICE_ADMIN_ROLE — queueing calldata instead of sending.\n')
+    if (priceAdmin.toLowerCase() === signer.address.toLowerCase()) {
+      throw new Error(`${signer.address} is config.priceAdmin but does not hold PRICE_ADMIN_ROLE on ${providerAddress}`)
+    }
+    if (!(await provider.hasRole(PRICE_ADMIN_ROLE, priceAdmin))) {
+      throw new Error(`config price admin ${priceAdmin} does not hold PRICE_ADMIN_ROLE on ${providerAddress}`)
+    }
+    console.log('Signer does not hold PRICE_ADMIN_ROLE — queueing calldata instead of sending.')
+    console.log(`Required executor: ${priceAdmin} (PRICE_ADMIN_ROLE holder).\n`)
   }
 
   for (const feed of config.priceFeeds) {

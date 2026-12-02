@@ -80,6 +80,15 @@ contract DeploySpendModuleV2 is SpendModuleV2Verifier {
         _resolveKeys();
         _requireProviderUpgraded();
 
+        // With a separate OWNER, skipping the handover leaves the deployer owning the core, and the
+        // `_verifyOwnership` check at the end of this same run then fails after everything has been
+        // broadcast. Refused up front instead. A staging run that keeps ownership sets OWNER to the
+        // deployer, which `_handOver` already treats as nothing to hand over.
+        require(
+            !vm.envOr("SKIP_HANDOVER", false) || d.finalOwner == d.deployer,
+            "SKIP_HANDOVER with a separate OWNER leaves the deployer owning the core - unset it"
+        );
+
         vm.startBroadcast();
         _deployHalves();
         _wireSetters();
@@ -557,6 +566,18 @@ contract DeploySpendModuleV2 is SpendModuleV2Verifier {
             "SolidLiquidator.liquidate (target is the LIQUIDATOR, not the core)"
         );
 
+        // The same conditional grants `_grantRoles` makes. A replacement spender or guardian that
+        // does not hold the role yet would otherwise pass rehearsal and be missing from the batch.
+        // Existing v1 holders are left untouched.
+        if (!d.authority.doesUserHaveRole(d.spender, SPENDER_ROLE)) {
+            console.log("    setUserRole(spender, SPENDER_ROLE, true)");
+            console.logBytes(abi.encodeCall(RolesAuthority.setUserRole, (d.spender, SPENDER_ROLE, true)));
+        }
+        if (!d.authority.doesUserHaveRole(d.guardian, GUARDIAN_ROLE)) {
+            console.log("    setUserRole(guardian, GUARDIAN_ROLE, true)");
+            console.logBytes(abi.encodeCall(RolesAuthority.setUserRole, (d.guardian, GUARDIAN_ROLE, true)));
+        }
+
         console.log("    setUserRole(creditSpender, CREDIT_SPENDER_ROLE, true)");
         console.logBytes(abi.encodeCall(RolesAuthority.setUserRole, (d.creditSpender, CREDIT_SPENDER_ROLE, true)));
 
@@ -612,8 +633,22 @@ contract DeploySpendModuleV2 is SpendModuleV2Verifier {
 
     function _recordLibrary(string memory envKey, string memory recordKey) private {
         address value = vm.envOr(envKey, address(0));
-        if (value != address(0)) saveAddress(recordKey, value);
-        else console.log(string.concat("  ", recordKey, ": auto-deployed, see the broadcast artifact"));
+        if (value != address(0)) {
+            requireHasCode(value, recordKey);
+            saveAddress(recordKey, value);
+            return;
+        }
+        // Auto-deployed: the address is only in the broadcast artifact. Drop any entry left by a
+        // previous deployment (saving zero removes the key), so the record never pairs new
+        // contracts with old libraries.
+        console.log(string.concat("  ", recordKey, ": auto-deployed, see the broadcast artifact"));
+        saveAddress(recordKey, address(0));
+    }
+
+    /// @dev The inline verification in `run()` always precedes step E, so the seal is reported, not
+    ///      required. `rehearse()` seals before verifying, so it is unaffected.
+    function _allowUnsealed() internal pure override returns (bool) {
+        return true;
     }
 
     function _printOutstanding() private view {
@@ -624,7 +659,7 @@ contract DeploySpendModuleV2 is SpendModuleV2Verifier {
         console.log("  D2. Fund SolidLiquidator with repay-token float -> TREASURY");
         console.log("       Without it the first liquidation reverts; `sweep` returns it at any time.");
         console.log("  E. core.sealSetters()     -> OWNER multisig");
-        console.log("       forge script script/spend-module/v2/SealSettersV2.s.sol --rpc-url fuse --broadcast");
+        console.log("       CALLDATA_ONLY=1 forge script script/spend-module/v2/SealSettersV2.s.sol --rpc-url fuse");
         console.log("  F. Re-verify once D and E have landed");
         console.log("       forge script script/spend-module/v2/VerifySpendModuleV2.s.sol --rpc-url fuse");
     }

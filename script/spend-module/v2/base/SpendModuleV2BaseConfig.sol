@@ -94,6 +94,14 @@ abstract contract SpendModuleV2BaseConfig is SpendModuleV2Config {
      *      block explorer and provably nobody's contract. The cost is one wasted external call per
      *      spend on the authorize path, which is the price of not changing audited constructors for
      *      a deployment-shaped problem.
+     *
+     *      **Known limitation, the lens.** `SolidSpendLens.cohortOf` falls through to
+     *      `v1.isRegistered(safe)` for a Safe that is not registered and enabled on v2. The burn
+     *      address has no code, so that call reverts instead of answering false: `cohortOf`,
+     *      `availableToSpend` and any batch containing such a Safe revert rather than report
+     *      `COHORT_NONE`. Registered, enabled v2 Safes never reach that branch. Callers must treat a
+     *      revert there as "not on this instance". Fixing it needs either no-v1 handling in the lens
+     *      or an inert v1-compatible contract as this input, and the Base lens is already deployed.
      */
     function baseV1Sentinel() internal view returns (address) {
         return vm.envOr("V1_MODULE_SENTINEL", address(0x000000000000000000000000000000000000dEaD));

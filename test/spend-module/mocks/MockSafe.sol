@@ -36,10 +36,20 @@ contract MockSafe {
         execLiesAboutSuccess = value;
     }
 
-    function execTransactionFromModule(address to, uint256 value, bytes calldata data, ISafe.Operation)
+    error MockSafe__NotAModule(address caller);
+    error MockSafe__UnsupportedOperation();
+
+    /// @dev Like Safe 1.4.1, a caller that is not an enabled module is refused (the real Safe reverts
+    ///      with GS104), so revocation is enforced at the Safe boundary and not only by the module's own
+    ///      preflight. Only `Call` is supported: a settlement that switched to `DelegateCall` must fail
+    ///      here rather than pass as a plain transfer.
+    function execTransactionFromModule(address to, uint256 value, bytes calldata data, ISafe.Operation operation)
         external
         returns (bool success)
     {
+        if (!isModuleEnabled[msg.sender]) revert MockSafe__NotAModule(msg.sender);
+        if (operation != ISafe.Operation.Call) revert MockSafe__UnsupportedOperation();
+
         if (execAlwaysFails) return false;
         if (execLiesAboutSuccess) return true;
 

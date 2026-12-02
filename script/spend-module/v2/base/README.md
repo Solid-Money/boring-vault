@@ -21,7 +21,7 @@ record, which on Base is `deployments/addresses/Base/SpendModuleV2.json`.
 `vm.envOr` in the scripts reads them with no flags on the command line. `.env` is gitignored;
 `sample.env` is the committed template and carries every key below with its rationale.
 
-Several are already set for the Fuse deployment and are reused unchanged: `OWNER`, `SPENDER`,
+Several are already set for the Fuse deployment and are reused unchanged: `SPENDER`,
 `CREDIT_SPENDER`, `GUARDIAN`, `SETTLEMENT_TREASURY`, `BASE_RPC_URL`.
 
 Required, no defaults, and the scripts refuse to run without them. **None were verified when these
@@ -34,8 +34,9 @@ why they are arguments rather than constants.
 | `EURC_USD_FEED` | Chainlink EURC/USD on Base |
 | `SEQUENCER_UPTIME_FEED` | Chainlink's L2 sequencer uptime feed on Base |
 | `SPENDER`, `GUARDIAN`, `LIQUIDATION_OPERATOR` | As on Fuse. The last two must each be their own key |
+| `OWNER` | The Base owner multisig. No default: the shared config no longer carries one, and Base's owner is not Fuse's |
 
-Optional: `OWNER`, `SETTLEMENT_TREASURY`, `CREDIT_SPENDER` (defaults to `SPENDER`), `AUTHORITY` (to
+Optional: `SETTLEMENT_TREASURY`, `CREDIT_SPENDER` (defaults to `SPENDER`), `AUTHORITY` (to
 reuse an existing one), `SEQUENCER_GRACE_PERIOD` (default 1 hour), `EURC_USD_MAX_STALENESS`
 (default 24 hours), `V1_MODULE_SENTINEL`, `SKIP_HANDOVER`.
 
@@ -69,9 +70,13 @@ forge script script/spend-module/v2/base/DeploySpendModuleV2Base.s.sol \
   --libraries src/spend-module/v2/libraries/SolidCreditMathLib.sol:SolidCreditMathLib:0x.. \
   --libraries src/spend-module/v2/libraries/SolidCashConfigLib.sol:SolidCashConfigLib:0x..
 
-# Step 3 — OWNER multisig
-forge script script/spend-module/v2/SealSettersV2.s.sol --rpc-url base --broadcast
+# Step 3 — print the seal payload; the OWNER multisig executes it
+CALLDATA_ONLY=1 forge script script/spend-module/v2/SealSettersV2.s.sol --rpc-url base
 ```
+
+After step 2's handover the deployer no longer owns the core, so a direct `--broadcast` of step 3
+fails `SealSettersV2`'s `msg.sender == core.owner()` check. The owner multisig must execute the
+printed `sealSetters()` payload against the printed core address.
 
 The three libraries must be deployed **on Base** and linked explicitly, for the same reason as on
 Fuse: letting `forge script` auto-deploy them makes the bytecode unreproducible between runs.

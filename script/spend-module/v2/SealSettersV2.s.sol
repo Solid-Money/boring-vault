@@ -47,8 +47,19 @@ contract SealSettersV2 is SpendModuleV2Config {
             return;
         }
 
-        // The seal is only meaningful over the implementation that is actually wired, so prove the
-        // wired one is the one that was reviewed before freezing it in place.
+        // Identity: the wired implementation must be the one the deployment recorded (override with
+        // the env var `SolidCashModuleV2Setters` to name a different reviewed address).
+        //
+        // This is checked when the payload is PREPARED, not when it executes. `sealSetters()` takes
+        // no argument and freezes whatever is wired at execution, so the owner must not call
+        // `setSettersImpl` between preparing and executing this payload. Binding the expected
+        // implementation at execution would need a `sealSetters(address)` in the core, which is a
+        // contract change; both live v2 cores are already sealed.
+        address reviewed = requireAddress("SolidCashModuleV2Setters", "DeploySpendModuleV2.s.sol");
+        require(impl == reviewed, "wired setters are not the recorded implementation - do not seal");
+
+        // Consistency: the two halves agree about their immutables. This does not identify an
+        // implementation on its own; the identity check above does.
         require(
             SolidCashModuleV2Setters(impl).settlementTreasury() == core.settlementTreasury(),
             "wired setters disagree about the treasury - do not seal"

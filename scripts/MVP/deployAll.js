@@ -106,7 +106,8 @@ async function main() {
   await manager.deployed()
   console.log('Manager deployed at:', manager.address)
 
-  await manager.setAuthority(authority.address)
+  const managerAuthorityTx = await manager.setAuthority(authority.address)
+  await managerAuthorityTx.wait()
   console.log('Manager authority updated')
   console.log('---')
 

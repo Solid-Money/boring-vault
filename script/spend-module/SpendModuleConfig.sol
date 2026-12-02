@@ -126,16 +126,16 @@ abstract contract SpendModuleConfig is Script {
     /**
      * @dev Module band for the stablecoins, matching their provider band exactly.
      *
-     *      Tighter than soUSD's for a reason that is not conservatism-for-its-own-sake: a STABLE feed
-     *      is a hard-coded constant with no market input, so the provider's band can never reject it
-     *      and the module's band is the ONLY place a depeg can be caught. A 3% window means a genuine
-     *      depeg makes the asset unspendable (`PriceOutOfBounds`) instead of letting the module keep
-     *      collecting 1.00 USD of value for every 0.90 USD of token.
+     *      A STABLE feed is a hard-coded constant (`pegPriceUsd` = 1e6) with no market input, so
+     *      neither this band nor the provider's can detect a depeg: both compare that same constant,
+     *      and it always sits inside them. If the market price falls to 0.90 USD the module keeps
+     *      valuing the token at exactly 1.00 USD. Responding to a depeg takes manual reconfiguration
+     *      (a PRICE_ADMIN `setTokenConfig`, an owner `updateSpendToken`, or a pause) or, later, a
+     *      market-price feed kind added by upgrade - see the USDT note in {priceFeeds}.
      *
-     *      Note what that costs when it fires: the asset stops contributing to spending power and
-     *      every `spend` touching it reverts, so a depeg is an incident, not a graceful degradation.
-     *      That is the right trade for a card - over-collecting a user's tokens is worse - but it is
-     *      why `DEFAULT_SPEND_TOKEN_PRIORITY` has soUSD behind both stables rather than only USDC.
+     *      The band is kept at 3% so that, once a feed is reconfigured to report the market price,
+     *      a genuine depeg makes the asset unspendable (`PriceOutOfBounds`) instead of letting the
+     *      module keep collecting 1.00 USD of value for every 0.90 USD of token.
      */
     uint96 internal constant STABLE_MIN_PRICE_USD = 0.97e6;
     uint96 internal constant STABLE_MAX_PRICE_USD = 1.03e6;
@@ -299,10 +299,11 @@ abstract contract SpendModuleConfig is Script {
     }
 
     /// @dev Every key the record can hold. Kept explicit so the whole file is rewritten intact.
-    function _recordKeys() private pure returns (string[6] memory) {
+    function _recordKeys() private pure returns (string[7] memory) {
         return [
             "SolidPriceProvider",
             "SolidPriceProviderImplementation",
+            "SolidPriceProviderPendingImplementation",
             "FuseRolesAuthority",
             "SolidCashModule",
             "SolidCashLens",
@@ -325,7 +326,7 @@ abstract contract SpendModuleConfig is Script {
         }
 
         string memory obj = "spendModuleRecord";
-        string[6] memory keys = _recordKeys();
+        string[7] memory keys = _recordKeys();
         string memory json;
 
         for (uint256 i = 0; i < keys.length; ++i) {

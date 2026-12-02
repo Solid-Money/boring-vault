@@ -26,20 +26,22 @@ would be silently dropped the next time any v1 script ran.
 | | Step | Key | Touches live v1? |
 | --- | --- | --- | --- |
 | A | Upgrade the price provider implementation | `UPGRADER_ROLE` | **yes** |
-| B | Corroborate the USDC and USDT pegs | `PRICE_ADMIN_ROLE` | **yes** |
 | C | Deploy v2, configure it, hand it over | any deployer EOA | no |
 | D | Grant v2's capabilities on the authority | OWNER multisig | no |
 | D2 | Fund `SolidLiquidator` with tender float | TREASURY | no |
 | E | `sealSetters()` | OWNER multisig | no |
 | F | Verify | anyone | no |
 
-**On the live Fuse deployment, A, B, D and E are all the same key.** `UPGRADER_ROLE` and
-`PRICE_ADMIN_ROLE` both sit on the owner multisig `0xBA308f29…1F29`, which also owns the authority
-and will own the module. So only **C** is a deployer EOA; everything else is a multisig batch, and
-every one of those scripts takes `CALLDATA_ONLY=1` to produce the payload without sending.
+There is no step B any more (see "Step B — removed" below); the letters are kept so references to
+C–F stay stable.
 
-A and B come first because C asserts both have landed — deploying against a provider that cannot
-answer would produce a module whose every credit path reverts.
+**On the live Fuse deployment, A, D and E are all the same key.** `UPGRADER_ROLE` sits on the owner
+multisig `0xBA308f2919aa20fbD58fc7406451077fe32F1F29`, which also owns the authority, v1 and v2. So
+only **C** is a deployer EOA; everything else is a multisig batch, and every one of those scripts
+takes `CALLDATA_ONLY=1` to produce the payload without sending.
+
+A comes first because C asserts it has landed — deploying against a provider that cannot answer
+would produce a module whose every credit path reverts.
 
 ## Environment
 
@@ -47,14 +49,17 @@ No safe default, required:
 
 | Var | Why it matters |
 | --- | --- |
+| `OWNER` | Owner multisig: owns the authority and the module and holds `UPGRADER_ROLE`. **No default** — on Fuse it is `0xBA308f2919aa20fbD58fc7406451077fe32F1F29`; confirm with `cast call <FuseRolesAuthority> "owner()(address)"`. Base has its own owner. |
 | `SPENDER` | Backend sweep key. Already holds `SPENDER_ROLE` for v1 — the same key serves both cohorts. |
 | `GUARDIAN` | Pause key, on both modules. **Must be its own key** — the script refuses otherwise, because a brake wired to the thing it stops is not a brake. |
 | `LIQUIDATION_OPERATOR` | Drives `SolidLiquidator`. **Must not be either spender key** — the script refuses otherwise. A manufactured liquidation needs `CREDIT_SPENDER` to create the debt and this key to realise it, and that is only two compromises while these are two keys. The guardian is an acceptable holder. |
 
-Optional: `OWNER` (defaults to the multisig constant), `SETTLEMENT_TREASURY` (defaults to v1's
-recorded treasury — **immutable in both halves**, so a wrong value is a redeploy plus a re-consent
-transaction from every registered Safe), `SKIP_HANDOVER`, `CALLDATA_ONLY`,
-and the three library addresses below.
+Optional: `SETTLEMENT_TREASURY` (defaults to v1's recorded treasury — **immutable in both halves**,
+so a wrong value is a redeploy plus a re-consent transaction from every registered Safe),
+`CALLDATA_ONLY`, `UPGRADER` (step A's simulated upgrader, defaults to `OWNER`), `ALLOW_UNSEALED`
+(step F staging runs only), and the three library addresses below. `SKIP_HANDOVER` is refused by
+step C unless `OWNER` is the deployer, because the same run's ownership check would otherwise fail
+after broadcast.
 
 Optional: `CREDIT_SPENDER`, which **defaults to `SPENDER`**.
 
@@ -95,8 +100,11 @@ multisig. That is why `GUARDIAN` stays a hard requirement while `CREDIT_SPENDER`
 
 **Pull both brakes, not one.** `pause()` stops new bookings; it does not stop value leaving
 positions booked before anyone noticed. `setLiquidationsPaused(true)` is the one that does. On a
-suspected credit-spender compromise the guardian calls both, then reverses the bad bookings with
-`reverseSpend` inside the one-day grace period.
+suspected credit-spender compromise the guardian calls both. The guardian **cannot** reverse a
+booking: `reverseSpend` is granted to `CREDIT_SPENDER_ROLE` only. The reversals inside the one-day
+grace period are signed by an **uncompromised** `CREDIT_SPENDER_ROLE` holder — if the compromised key
+is the only one, the owner multisig first grants the role to a fresh key (and revokes the old one),
+then that key reverses. Do not widen `GUARDIAN_ROLE` to cover it.
 
 ## Libraries — link them, don't let them float
 
@@ -155,7 +163,9 @@ CALLDATA_ONLY=1 forge script script/spend-module/v2/UpgradePriceProviderV2.s.sol
   --rpc-url fuse --broadcast -vvv
 ```
 
-Deploys the implementation and prints the `upgradeToAndCall` payload for the multisig. With an EOA
+Deploys the implementation, simulates the `upgradeToAndCall` payload locally as `UPGRADER` (default
+`OWNER`), runs the same 1% price-regression gate against it, and only then prints the payload for the
+multisig. It also refuses to run unless the v1 module's `priceProvider()` is the proxy. With an EOA
 holding `UPGRADER_ROLE`, drop `CALLDATA_ONLY` and it upgrades and then asserts that **every token the
 live v1 module allowlists still prices, within 1%** — read back through the v1 module, not the
 provider, because the module applies its own band and its own staleness bound on top and it is the
@@ -204,7 +214,8 @@ either spender.
 
 ### Step D — grant the roles (OWNER multisig)
 
-Fourteen `setRoleCapability` calls and three `setUserRole` calls, all printed by step C with their
+Fourteen `setRoleCapability` calls and three `setUserRole` calls (five when `SPENDER` or
+`GUARDIAN` does not already hold its v1 role), all printed by step C with their
 calldata. Every capability targets the **core's** address, including the ones implemented in the
 setters half: callers always reach the setters through the core's fallback, so the core is the
 `target` the authority is asked about.
@@ -229,9 +240,20 @@ the v1 cohort is still being served by the same keys.
 
 ### Step D2 — fund the liquidator (TREASURY)
 
-`SolidLiquidator` repays out of its own balance, so it needs a float of tender before the first
-liquidation; without one, `liquidate` reverts. The float is Solid's own money and `sweep` returns it
-to the treasury at any time, permissionlessly, because the destination is fixed at construction.
+`SolidLiquidator` repays out of its own balance, so it needs a float of tender at the moment
+`liquidate` runs; without one, it reverts. The float is Solid's own money and `sweep` returns it to
+the treasury at any time, permissionlessly, because the destination is fixed at construction.
+
+**Do not rely on a standing float.** Anyone can call `sweep` and empty it, and a soUSD-on-soUSD
+liquidation sweeps its own remaining soUSD as part of the call. Fund it per liquidation instead:
+
+1. Size the repay amount (close factor, current debt) and transfer that much tender — plus a small
+   margin for interest accrued before execution — from the treasury to the liquidator.
+2. As soon as it lands, the `LIQUIDATION_OPERATOR` calls `SolidLiquidator.liquidate`.
+3. Afterwards `sweep(repayToken)` returns any leftover float to the treasury.
+
+The two transactions are not atomic. If someone sweeps in between, the only effect is that the funds
+are back in the treasury and `liquidate` reverts; repeat from step 1.
 
 ### Step E — seal (OWNER multisig)
 
@@ -246,17 +268,29 @@ against the real deployment before the ability to replace that half is given up.
 Sealing freezes the implementation, not the configuration it exposes: parameters, token
 configuration, pauses and the limit waivers all keep working afterwards.
 
-Until it runs, the verifier reports the seal as outstanding on every run.
+Until it runs, the standalone verifier **fails** unless `ALLOW_UNSEALED=true` is set for a staging
+run. The deploy script's inline verification only reports it, since it always precedes step E.
 
 ### Step F — verify
 
 ```bash
-SPENDER=0x.. GUARDIAN=0x.. LIQUIDATION_OPERATOR=0x.. \
+OWNER=0x.. SPENDER=0x.. GUARDIAN=0x.. LIQUIDATION_OPERATOR=0x.. \
   forge script script/spend-module/v2/VerifySpendModuleV2.s.sol --rpc-url fuse -vvv
 ```
 
 Read-only, reverts on the first failure, safe against production at any time. Run it after step C
-(with `SKIP_ROLE_CHECKS=true`), again after D, and again after E.
+(with `SKIP_ROLE_CHECKS=true ALLOW_UNSEALED=true`), again after D (with `ALLOW_UNSEALED=true`), and
+again after E with neither. Only that last run is the final check.
+
+**Then point the app and backend at the new lens.** Step F proves the contracts; it does not move any
+client onto them. For a new deployment:
+
+- Set `EXPO_PUBLIC_SPEND_LENS_V2_ADDRESS` in the solid-ui build that enables v2 to the
+  `SolidSpendLens` this deployment recorded. solid-ui treats any nonzero lens as "v2 configured", so a
+  build that still carries the previous lens keeps v2 on and reads Safes through the wrong lens.
+- Set the backend's `CASH_SPEND_LENS_ADDRESS` for the chain to the same address.
+- Before users rely on it, open a migrated Safe in that build and confirm its reads go through the
+  new lens address.
 
 ## What verification checks
 
@@ -288,8 +322,8 @@ enforce:
 - **v1 still prices.** The provider is shared and step A upgrades it underneath a live module.
 
 It also reports, without failing: `modeDelay = 0`, `limitRaiseDelay = 0`, a zero borrow APY, an
-appreciating asset left on a static ceiling, an unsealed setters implementation, and an ungranted
-role table.
+appreciating asset left on a static ceiling, and an ungranted role table (with `SKIP_ROLE_CHECKS`).
+An unsealed setters implementation fails the run unless `ALLOW_UNSEALED=true`.
 
 ## Parameters worth a decision before you run this
 
@@ -320,12 +354,19 @@ locking, all three repay paths and liquidation refuse at once.
 
 ## Rollback
 
-- **After A:** re-run `UpgradePriceProviderV2.s.sol` pointing at the previous implementation, which
-  is recorded as `SolidPriceProviderImplementation` in v1's file. The regression gate runs either way.
-- **After B:** `setTokenConfig` again with the previous config. The read path still accepts a bare
-  peg, so reverting to one works — it just reinstates the finding.
+- **After A:** do **not** re-run `UpgradePriceProviderV2.s.sol`; it always deploys and selects a new
+  implementation. Before step A, capture the live implementation from the proxy:
+  `cast storage <SolidPriceProvider> 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc --rpc-url fuse`
+  (v1's file also records it as `SolidPriceProviderImplementation`; confirm they match). To roll
+  back, the owner multisig executes `upgradeToAndCall(<captured implementation>, "")` on the proxy as
+  its own transaction. Afterwards, re-read that storage slot to confirm the captured address is
+  restored, and check through the v1 module that every allowlisted token still prices
+  (`getPriceUsd`) at its pre-A value.
 - **After C, before D:** nothing to roll back. An ungranted module is inert: no key can spend on it,
   and no Safe is registered.
-- **After D:** `setUserRole(..., false)` on the authority. Immediate, and it is the fast way to stop
-  v2 without touching v1.
+- **After D:** the guardian's `pause()` (plus `setLiquidationsPaused(true)`) on the v2 core is the
+  immediate stop. For a lasting one, the owner multisig removes v2's capabilities with
+  `setRoleCapability(<role>, <v2 core or SolidLiquidator>, <selector>, false)`, which only affects
+  v2's targets. **Do not** call `setUserRole(spender, SPENDER_ROLE, false)` or revoke the guardian:
+  the authority is shared and those memberships also serve v1, so revoking them stops v1 too.
 - **After E:** there is no rollback. That is what sealing means.

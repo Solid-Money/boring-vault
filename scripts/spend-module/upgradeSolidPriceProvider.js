@@ -35,11 +35,17 @@ run('upgradeSolidPriceProvider', async (signer) => {
     FQN.module,
     requireAddress('SolidCashModule', '03_deploySolidCashModule.js')
   )
+  // The module's live allowlist, not config.js, so an asset onboarded without editing the
+  // config is still checked. Snapshots are keyed by token address; config names are labels only.
+  const allowed = await module.allowedTokens()
+  const labelOf = (address) =>
+    (config.module.spendTokens.find((t) => t.address.toLowerCase() === address.toLowerCase()) || {}).name ||
+    address
   const snapshot = {}
-  for (const token of config.module.spendTokens) {
-    const [price, usable] = await module.getPriceUsd(token.address)
-    snapshot[token.name] = { price, usable }
-    console.log(`  before: ${token.name} = ${ethers.utils.formatUnits(price, 6)} USD (usable=${usable})`)
+  for (const address of allowed) {
+    const [price, usable] = await module.getPriceUsd(address)
+    snapshot[address.toLowerCase()] = { price, usable }
+    console.log(`  before: ${labelOf(address)} = ${ethers.utils.formatUnits(price, 6)} USD (usable=${usable})`)
   }
 
   const Provider = await ethers.getContractFactory(FQN.provider)
@@ -75,13 +81,14 @@ run('upgradeSolidPriceProvider', async (signer) => {
   // provider reports.
   console.log('\nPost-upgrade prices, through the module (its own band applied):')
   let regressed = false
-  for (const token of config.module.spendTokens) {
-    const [price, usable] = await module.getPriceUsd(token.address)
-    const was = snapshot[token.name]
-    console.log(`  ${token.name} = ${ethers.utils.formatUnits(price, 6)} USD (usable=${usable})`)
+  for (const address of allowed) {
+    const name = labelOf(address)
+    const [price, usable] = await module.getPriceUsd(address)
+    const was = snapshot[address.toLowerCase()]
+    console.log(`  ${name} = ${ethers.utils.formatUnits(price, 6)} USD (usable=${usable})`)
 
     if (was.usable && !usable) {
-      console.error(`  ERROR: ${token.name} was usable before the upgrade and is not now.`)
+      console.error(`  ERROR: ${name} was usable before the upgrade and is not now.`)
       regressed = true
     }
     if (was.usable && usable && !was.price.eq(price)) {
@@ -89,7 +96,7 @@ run('upgradeSolidPriceProvider', async (signer) => {
       const delta = price.sub(was.price).abs().mul(10_000).div(was.price)
       console.log(`         changed by ${delta.toString()} bps`)
       if (delta.gt(100)) {
-        console.error(`  ERROR: ${token.name} moved more than 1% across the upgrade — investigate before proceeding.`)
+        console.error(`  ERROR: ${name} moved more than 1% across the upgrade — investigate before proceeding.`)
         regressed = true
       }
     }

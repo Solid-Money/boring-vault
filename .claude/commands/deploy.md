@@ -5,6 +5,7 @@ allowed-tools: Bash, Read, Glob, Grep, Edit, Write
 
 Deploy contracts for the Boring Vault system. The deployment scripts are in `scripts/MVP/` and should be run in order:
 
+0. `00_deployRolesAuthority.js` - The vault's RolesAuthority. Skip only if the target network already has a suitable authority. If you deploy a new one, update the hardcoded authority address in every later script that uses it (`01`-`06`, e.g. `authorityAddress` in `01_deployBoringVault.js`) before running them.
 1. `01_deployBoringVault.js` - Core vault contract
 2. `02_deployAccountantWithRateProvider.js` - Rate oracle & fee handler
 3. `03_deployLayerZeroTeller.js` - Cross-chain LayerZero teller

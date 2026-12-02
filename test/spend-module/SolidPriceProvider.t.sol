@@ -98,6 +98,12 @@ contract SolidPriceProviderTest is Test {
         );
     }
 
+    /// @dev The ERC-1967 implementation slot: `bytes32(uint256(keccak256("eip1967.proxy.implementation")) - 1)`.
+    function _implementation() internal view returns (address) {
+        bytes32 slot = 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc;
+        return address(uint160(uint256(vm.load(address(provider), slot))));
+    }
+
     function _configureVeda(
         address token,
         address accountant,
@@ -176,6 +182,22 @@ contract SolidPriceProviderTest is Test {
 
         assertTrue(usable);
         // rate 1.075637 USDC x $1.00 = $1.075637
+        assertEq(price, 1_075_637);
+    }
+
+    /**
+     * @dev The two cases above use equal share and base decimals (6/6 and 18/18), so dividing by the
+     *      share's decimals instead of the base's would pass both. An 18-decimal share over a 6-decimal
+     *      USDC base separates them: the rate is in base units, so the price must stay $1.075637.
+     */
+    function test_priceUsd_composesWithShareAndBaseDecimalsDiffering() external {
+        MockToken share18 = new MockToken("Solid USD 18", "soUSD18", 18);
+        MockAccountant accountant18 = new MockAccountant(address(share18), 18, SOUSD_RATE, address(usdc));
+        _configureVeda(address(share18), address(accountant18), address(usdc), 0.9e6, 3e6);
+
+        (uint256 price, bool usable) = provider.priceUsd(address(share18));
+
+        assertTrue(usable);
         assertEq(price, 1_075_637);
     }
 
@@ -593,8 +615,14 @@ contract SolidPriceProviderTest is Test {
         (uint256 priceBefore,) = provider.priceUsd(address(soUSD));
 
         SolidPriceProvider newImplementation = new SolidPriceProvider();
+        address implementationBefore = _implementation();
+        assertTrue(implementationBefore != address(0), "setup: no implementation in the ERC-1967 slot");
+        assertTrue(implementationBefore != address(newImplementation), "setup: candidate already live");
+
         vm.prank(upgrader);
         provider.upgradeToAndCall(address(newImplementation), "");
+
+        assertEq(_implementation(), address(newImplementation), "proxy did not switch implementation");
 
         (uint256 priceAfter, bool usable) = provider.priceUsd(address(soUSD));
         assertTrue(usable);

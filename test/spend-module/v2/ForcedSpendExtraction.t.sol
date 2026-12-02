@@ -177,26 +177,38 @@ contract ForcedSpendExtractionTest is V2Fixture {
         authority.setUserRole(attacker, LIQUIDATION_OPERATOR_ROLE, true);
         vm.stopPrank();
 
+        // Leave the Safe only $1,000 loose. With its full $100,000 the best-effort lock would back
+        // the whole booking and the position would stay healthy, so liquidation would be refused
+        // and nothing below would be exercised.
+        uint256 drain = soUSD.balanceOf(address(safe)) - 1_000e6;
+        vm.prank(address(safe));
+        soUSD.transfer(outsider, drain);
+
         uint256 attackerSoUsdBefore = soUSD.balanceOf(attacker);
-        uint256 treasurySoUsdBefore = soUSD.balanceOf(treasury);
-        uint256 safeCollateralBefore = module.collateralOf(address(safe), address(soUSD));
 
         vm.prank(attacker);
         module.bookForcedSpend(address(safe), bytes32("attack"), 25_000e6, _pref(address(soUSD)));
+        assertLt(module.healthFactor(address(safe)), WAD, "setup: position should be under water");
 
         module.pokeHealth(address(safe));
         skip(GRACE + 1);
 
+        // Snapshot right before the seizure, so escrow and float are measured separately.
+        uint256 escrowBefore = module.collateralOf(address(safe), address(soUSD));
+        uint256 floatBefore = soUSD.balanceOf(address(liquidator));
+        uint256 treasuryBefore = soUSD.balanceOf(treasury);
+
         vm.prank(attacker);
         liquidator.liquidate(address(safe), address(soUSD), 10_000e6, address(soUSD));
 
+        uint256 seized = escrowBefore - module.collateralOf(address(safe), address(soUSD));
+
         assertEq(soUSD.balanceOf(attacker), attackerSoUsdBefore, "attacker profited from the liquidation");
-        assertGt(soUSD.balanceOf(treasury), treasurySoUsdBefore, "seized collateral did not reach the treasury");
-        assertLt(
-            module.collateralOf(address(safe), address(soUSD)),
-            safeCollateralBefore + 25_000e6,
-            "sanity: some collateral was seized"
-        );
+        assertGt(seized, 0, "nothing was seized");
+        // The repayment goes to the treasury and the sweep sends it the rest of the float plus the
+        // seizure (soUSD is both here), so net of the pre-funded float the gain is exactly the seizure.
+        assertEq(soUSD.balanceOf(treasury) - treasuryBefore - floatBefore, seized, "seizure did not reach the treasury");
+        assertEq(soUSD.balanceOf(address(liquidator)), 0, "liquidator kept value");
     }
 
     /// @dev And the liquidator keeps nothing between calls beyond its float.
@@ -236,8 +248,10 @@ contract ForcedSpendExtractionTest is V2Fixture {
      *      what produces the genuinely unbacked position the attack needed.
      */
     function _bookForcedAndStarveCollateral() private {
+        // Read before the prank: a `balanceOf` in the argument list would consume it.
+        uint256 drain = soUSD.balanceOf(address(safe)) - 1_000e6;
         vm.prank(address(safe));
-        soUSD.transfer(outsider, soUSD.balanceOf(address(safe)) - 1_000e6);
+        soUSD.transfer(outsider, drain);
 
         vm.prank(creditSpender);
         module.bookForcedSpend(address(safe), bytes32("forced"), 25_000e6, _pref(address(soUSD)));

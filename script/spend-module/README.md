@@ -1,11 +1,14 @@
 # Solid card spend module — Forge deployment
 
 Forge equivalents of the Hardhat scripts in [`scripts/spend-module/`](../../scripts/spend-module/).
-Both paths write the same record to `deployments/addresses/<Network>/SpendModule.json`, so they are
-interchangeable — deploy with one, verify or operate with the other.
+Both paths write the same record to `deployments/addresses/<Network>/SpendModule.json` and configure
+the same asset set, so they are interchangeable — deploy with one, verify or operate with the other.
+If you change the spendable assets, change `spendTokens()` / `priceFeeds()` in `SpendModuleConfig.sol`
+and `spendTokens` / `priceFeeds` in `scripts/spend-module/config.js` together, or each path's verifier
+rejects the other's deployment.
 
-Phase 1 targets Fuse (122) with soUSD as the only spendable asset. USDC gets a price feed because
-soUSD's accountant is denominated in it, not because it is spendable.
+Phase 1 targets Fuse (122) with USDC, USDT and soUSD as the spendable assets. USDC's feed is also
+soUSD's base, because soUSD's accountant is denominated in it.
 
 ## Files
 
@@ -28,8 +31,17 @@ prefer this path:
 - **The whole sequence can be rehearsed.** `--fork-url` runs deploy, configuration, handover and
   verification against real Fuse state, including the live soUSD accountant, without broadcasting.
   Nothing is recorded during a dry run, so a rehearsal cannot overwrite the real address record.
-- **It completes or reverts as a unit.** No half-configured module: an unpriceable feed or a default
-  limit above an org ceiling reverts before anything is live.
+- **Its checks gate the broadcast.** Forge runs the whole script in simulation first, so an
+  unpriceable feed or a default limit above an org ceiling fails the simulation and nothing is sent.
+  This is a simulation gate, not atomic rollback: once broadcasting starts each transaction is mined
+  on its own, and if one fails (or the broadcast stops) the earlier ones stay committed.
+
+**Recovering from a partial broadcast.** Read `broadcast/DeploySpendModule.s.sol/122/run-latest.json`
+for what was mined. The address record is written while the script runs, before the transactions are
+sent, so after a partial broadcast it can name contracts that were never deployed: check each entry
+has code, correct the record by hand, then finish with the Hardhat steps from the first one that did
+not land — `05` roles, `06` caps and allowlist, `08` handover — and
+run `VerifySpendModule.s.sol`. Never leave a partial deployment with the deployer as owner.
 
 The tradeoff is granularity. If you need to redo one step against an already-deployed system, use the
 Hardhat script for that step, or `AllowSpendToken` / `HandOverOwnership` here.
@@ -45,7 +57,8 @@ Three have no safe default and the script refuses to run without them:
 | `GUARDIAN` | Pause key. Deliberately not the spender. |
 
 Optional: `OWNER` (defaults to the multisig constant in `SpendModuleConfig`), `PRICE_ADMIN`,
-`EXISTING_AUTHORITY`, `SKIP_HANDOVER`.
+`EXISTING_AUTHORITY` (requires `ACK_SHARED_AUTHORITY_SPENDERS=true`: every account already holding
+`SPENDER_ROLE` on a reused authority gains `spend` on the new module), `SKIP_HANDOVER`.
 
 Set `PRICE_ADMIN` — leaving it unset puts day-to-day feed configuration and the power to replace the
 provider implementation over live user funds on the same key. The script warns when it does.
@@ -62,8 +75,8 @@ SPENDER=0x.. GUARDIAN=0x.. SETTLEMENT_TREASURY=0x.. PRICE_ADMIN=0x.. \
   forge script script/spend-module/DeploySpendModule.s.sol \
   --rpc-url fuse --broadcast --slow -vvv
 
-# Verify later, any time.
-SPENDER=0x.. GUARDIAN=0x.. \
+# Verify later, any time. DEPLOYER (optional) is the account that ran the deploy.
+SPENDER=0x.. GUARDIAN=0x.. SETTLEMENT_TREASURY=0x.. DEPLOYER=0x.. \
   forge script script/spend-module/VerifySpendModule.s.sol --rpc-url fuse -vvv
 ```
 
@@ -88,7 +101,7 @@ Wiring, pricing, the allowlist, caps and ownership, plus three things no single 
 - **The spender cannot widen its own bounds.** `requiresAuth` on `SolidCashModule` is uniform across
   `spend`, the guardian functions and every `set*`, so the documented role separation lives entirely
   in the authority's capability table. It asserts `SPENDER_ROLE` cannot reach `setOrgCaps`,
-  `allowSpendToken`, `setPriceProvider` or `setDefaultLimits`, and that no role can reach the
+  `allowSpendToken`, `updateSpendToken`, `setPriceProvider` or `setDefaultLimits`, and that no role can reach the
   inherited `transferOwnership` or `setAuthority` — both live, `transferOwnership` under
   `requiresAuth`.
 - **`lens.availableToSpend` does not revert.** That single `eth_call` is the whole authorize path,
@@ -103,9 +116,12 @@ It reverts on any failure, so it gates the deploy script and can gate a release.
 
 ## Upgrades
 
-`UpgradeSolidPriceProvider.s.sol` deploys a new implementation, switches the proxy, and then reverts
-the whole script if any allowlisted token stops pricing inside the module's band or moves more than
-1% across the upgrade. The module's band is what makes a hostile or buggy provider implementation
+`UpgradeSolidPriceProvider.s.sol` deploys a new implementation, switches the proxy, and then fails
+the script if any allowlisted token stops pricing inside the module's band or moves more than 1%
+across the upgrade. Like the deploy, that check runs in Forge's simulation before anything is sent,
+so a regression stops the broadcast. It is not a rollback: if the upgrade transaction is mined and a
+later step fails, the proxy stays upgraded, and the fix is another `upgradeToAndCall` back to the
+previous implementation (recorded as `SolidPriceProviderImplementation`). The module's band is what makes a hostile or buggy provider implementation
 survivable, so that is the check worth gating on.
 
 **It does not validate storage layout.** `openzeppelin-foundry-upgrades` is vendored in `lib/` but

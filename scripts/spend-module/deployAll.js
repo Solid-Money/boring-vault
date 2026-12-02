@@ -6,7 +6,9 @@
  * the individual step that failed rather than this script, or the already-deployed
  * contracts will be deployed a second time.
  *
- * Steps 00-06 need the deployer to be the owner/admin. Step 08 hands everything over.
+ * Steps 00-06 need the deployer to be the owner/admin. Step 08 hands everything over, and
+ * step 07 then verifies the final state. If 07 fails, fix the deployment through the new
+ * owner; the earlier steps each assert their own result before the handover runs.
  */
 
 const { execFileSync } = require('child_process')
@@ -21,8 +23,11 @@ const STEPS = [
   '04_deploySolidCashLens',
   '05_configureCashRoles',
   '06_configureCashModule',
-  '07_verifyDeployment',
+  // 08 before 07: 07 checks the post-handover state (configured owner holds the module, the
+  // authority and the provider admin roles), so run before 08 it fails whenever the deployer
+  // is not config.owner and the handover would never be reached.
   '08_handOverOwnership',
+  '07_verifyDeployment',
 ]
 
 async function main() {
@@ -47,7 +52,7 @@ async function main() {
     )
   }
 
-  console.log('\nDone. Re-run 07_verifyDeployment.js to confirm the post-handover state.')
+  console.log('\nDone. Handover complete and the post-handover state verified.')
 }
 
 main()

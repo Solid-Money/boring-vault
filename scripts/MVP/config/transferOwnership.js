@@ -43,6 +43,7 @@ async function main() {
     console.log('New owner:', newOwner)
     console.log()
 
+    const failed = []
     for (const { name, address } of contracts) {
         if (!address) {
             console.log(`Skipping ${name} (address is null)`)
@@ -53,8 +54,13 @@ async function main() {
         const contract = new ethers.Contract(address, ownerAbi, deployer)
 
         const currentOwner = await contract.owner()
+        if (currentOwner.toLowerCase() === newOwner.toLowerCase()) {
+            console.log(`  SKIPPED — already owned by ${newOwner}`)
+            continue
+        }
         if (currentOwner.toLowerCase() !== deployer.address.toLowerCase()) {
-            console.log(`  SKIPPED — current owner is ${currentOwner}, not deployer`)
+            console.log(`  FAILED — current owner is ${currentOwner}, neither the deployer nor the new owner`)
+            failed.push(name)
             continue
         }
 
@@ -63,6 +69,9 @@ async function main() {
         console.log(`  tx: ${tx.hash}`)
     }
 
+    if (failed.length) {
+        throw new Error(`Ownership not transferred for: ${failed.join(', ')} (unexpected current owner)`)
+    }
     console.log('\nOwnership transfers complete!')
 }
 

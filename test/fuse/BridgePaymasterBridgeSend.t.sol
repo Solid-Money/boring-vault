@@ -21,7 +21,7 @@ import {BridgePaymaster} from "src/fuse/BridgePaymaster.sol";
  *      quoted fee, the path credit and the `minAmountLD` check are the ones users will hit, not a
  *      mock's.
  *
- * Run with: forge test --match-path test/fuse/BridgePaymasterBridgeSend.t.sol
+ * Run with: forge test --skip script --match-path test/fuse/BridgePaymasterBridgeSend.t.sol
  *           (forks FUSE_RPC_URL, defaulting to https://rpc.fuse.io)
  */
 contract BridgePaymasterBridgeSendTest is Test {

@@ -360,6 +360,42 @@ contract SolidCashModuleTest is Test {
         assertEq(usdc.balanceOf(treasury), moved[1]);
     }
 
+    /**
+     * @dev A failed second leg must unwind the first. The module marks the `txId`, books the limit and
+     *      moves soUSD before the USDC leg runs, so all of that has to roll back with the revert, and
+     *      the same `txId` must settle once the Safe can cover both legs.
+     */
+    function test_spend_failedSecondLegRollsBackAndTxIdRetries() external {
+        // Allowlisted but unfunded: the USDC transfer inside the Safe fails.
+        _enableUsdcAsSpendAsset(0);
+
+        address[] memory tokens = _tokens(address(soUSD), address(usdc));
+        uint256[] memory amounts = _amounts(100e6, 50e6);
+
+        uint256 safeSoUsdBefore = soUSD.balanceOf(address(safe));
+        uint256 spendableBefore = module.spendableUsd(address(safe));
+
+        vm.prank(spender);
+        vm.expectRevert(SolidCashModule.SafeExecutionFailed.selector);
+        module.spend(address(safe), bytes32("tx-multi"), tokens, amounts);
+
+        assertEq(soUSD.balanceOf(address(safe)), safeSoUsdBefore, "first leg not rolled back");
+        assertEq(soUSD.balanceOf(treasury), 0, "treasury kept the first leg");
+        assertEq(usdc.balanceOf(treasury), 0, "treasury received usdc");
+        assertEq(module.spendableUsd(address(safe)), spendableBefore, "headroom not restored");
+        assertEq(module.applicableSpendingLimit(address(safe)).spentToday, 0, "limit stayed booked");
+        assertFalse(module.transactionCleared(address(safe), bytes32("tx-multi")), "txId burned by a failed spend");
+
+        usdc.mint(address(safe), 1_000e6);
+
+        vm.prank(spender);
+        uint256[] memory moved = module.spend(address(safe), bytes32("tx-multi"), tokens, amounts);
+
+        assertEq(soUSD.balanceOf(treasury), moved[0], "retry: soUSD leg");
+        assertEq(usdc.balanceOf(treasury), moved[1], "retry: usdc leg");
+        assertTrue(module.transactionCleared(address(safe), bytes32("tx-multi")), "retry did not clear txId");
+    }
+
     /// @dev Limits are USD-denominated, so the cap applies to the summed value across assets rather
     ///      than per asset — which is what lets the allowlist grow without multiplying the cap system.
     function test_spend_capsApplyToSummedUsdAcrossTokens() external {
@@ -862,9 +898,14 @@ contract SolidCashModuleTest is Test {
      *      daily cap within one window, and every unit that leaves the Safe lands on the treasury.
      */
     function test_noSequenceOfSpendsExceedsDailyCap(uint256 seed) external {
-        uint256 totalUsd;
         uint256 treasuryBefore = soUSD.balanceOf(treasury);
         uint256 safeBefore = soUSD.balanceOf(address(safe));
+
+        // One spend that must succeed, so a spend path that reverts on everything cannot pass the
+        // upper-bound check below vacuously.
+        uint256 totalUsd = 1e6;
+        _spend(bytes32("inv-seed"), totalUsd);
+        assertGt(soUSD.balanceOf(treasury), treasuryBefore, "seed spend moved nothing");
 
         for (uint256 i = 0; i < 12; ++i) {
             uint256 amountUsd = bound(uint256(keccak256(abi.encode(seed, i))), 1, MAX_PER_TX);

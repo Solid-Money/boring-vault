@@ -100,6 +100,29 @@ abstract contract BridgePaymasterFuseBase is Script {
         }
     }
 
+    /// @dev Every destination any OFT is routed to; routes outside `_routes` are kept disabled.
+    function _knownEids() internal pure returns (uint32[] memory eids) {
+        eids = new uint32[](4);
+        (eids[0], eids[1], eids[2], eids[3]) = (ARBITRUM, BASE, BNB, ETHEREUM);
+    }
+
+    function _hasRoute(address oft, uint32 eid) internal pure returns (bool) {
+        uint32[] memory eids = _routes(oft);
+        for (uint256 i; i < eids.length; i++) {
+            if (eids[i] == eid) return true;
+        }
+        return false;
+    }
+
+    /// @dev The owner policy both the handover (step 3) and the drain (step 4) enforce: a Safe with a
+    ///      threshold of at least 2.
+    function _requireSafeOwner(address owner) internal view returns (uint256 threshold, uint256 signerCount) {
+        require(owner.code.length != 0, "owner has no code - refusing an EOA owner");
+        threshold = ISafe(owner).getThreshold();
+        signerCount = ISafe(owner).getOwners().length;
+        require(threshold >= 2, "owner Safe's threshold is below 2");
+    }
+
     /// @dev The new paymaster: BRIDGE_PAYMASTER if set, else the address DeployBridgePaymaster recorded.
     function _paymaster() internal view returns (BridgePaymaster pm) {
         address a = vm.envOr("BRIDGE_PAYMASTER", address(0));
@@ -133,12 +156,15 @@ abstract contract BridgePaymasterFuseBase is Script {
                     abi.encodeCall(BridgePaymaster.setMaxSponsoredAmount, (t.target, MAX_SEND))
                 );
             }
-            uint32[] memory eids = _routes(t.target);
-            for (uint256 j; j < eids.length; j++) {
-                if (pm.allowedDstEid(t.target, eids[j])) continue;
+            // Every known destination is reconciled both ways: the intended routes are enabled and
+            // any other one (USDT to Base) is revoked if it was ever turned on.
+            uint32[] memory known = _knownEids();
+            for (uint256 j; j < known.length; j++) {
+                bool want = _hasRoute(t.target, known[j]);
+                if (pm.allowedDstEid(t.target, known[j]) == want) continue;
                 calls[n++] = OwnerCall(
-                    string.concat("setRoute(", t.name, ", ", vm.toString(eids[j]), ")"),
-                    abi.encodeCall(BridgePaymaster.setRoute, (t.target, eids[j], true))
+                    string.concat("setRoute(", t.name, ", ", vm.toString(known[j]), want ? ", true)" : ", false)"),
+                    abi.encodeCall(BridgePaymaster.setRoute, (t.target, known[j], want))
                 );
             }
         }
@@ -235,7 +261,8 @@ abstract contract BridgePaymasterFuseBase is Script {
         console2.log("voucher signer:  ", pm.voucherSigner());
         console2.log("fee recipient:   ", pm.feeRecipient());
         console2.log("daily budget wei:", pm.dailyFeeBudget());
-        console2.log("spent today wei: ", pm.feeSpentToday());
+        // feeSpentToday only resets on the first send of a new UTC day, so a stale day reads as 0.
+        console2.log("spent today wei: ", pm.feeDay() == block.timestamp / 1 days ? pm.feeSpentToday() : 0);
         console2.log("native balance:  ", address(pm).balance);
         Target[] memory targets = _targets();
         for (uint256 i; i < targets.length; i++) {
@@ -388,12 +415,9 @@ contract TransferBridgePaymasterOwnership is BridgePaymasterFuseBase {
         BridgePaymaster pm = _paymaster();
         address newOwner = vm.envOr("NEW_OWNER", OWNER_SAFE);
 
-        require(newOwner.code.length != 0, "NEW_OWNER has no code - refusing to hand the paymaster to an EOA");
-        uint256 threshold = ISafe(newOwner).getThreshold();
-        address[] memory signers = ISafe(newOwner).getOwners();
-        require(threshold >= 2, "NEW_OWNER's threshold is below 2");
+        (uint256 threshold, uint256 signerCount) = _requireSafeOwner(newOwner);
         console2.log("new owner (Safe):", newOwner);
-        console2.log(string.concat("  threshold ", vm.toString(threshold), " of ", vm.toString(signers.length)));
+        console2.log(string.concat("  threshold ", vm.toString(threshold), " of ", vm.toString(signerCount)));
 
         _assertConfigured(pm);
         _logState(pm);
@@ -423,7 +447,8 @@ contract DrainOldPaymaster is BridgePaymasterFuseBase {
     function run() external {
         _requireFuse();
         BridgePaymaster pm = _paymaster();
-        require(pm.owner() == OWNER_SAFE, "move the new paymaster to the Safe first");
+        // Same owner policy as step 3, so a NEW_OWNER Safe accepted there is accepted here.
+        _requireSafeOwner(pm.owner());
         _assertConfigured(pm);
 
         address oldOwner = OLD_PAYMASTER.owner();
@@ -477,6 +502,7 @@ contract ConfigureBridgePaymaster is BridgePaymasterFuseBase {
 
         OwnerCall[] memory calls = _configCalls(pm);
         if (calls.length == 0) {
+            _assertConfigured(pm);
             console2.log("Everything matches - nothing to do.");
             return;
         }

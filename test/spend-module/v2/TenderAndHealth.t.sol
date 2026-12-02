@@ -118,14 +118,19 @@ contract TenderAndHealthTest is V2Fixture {
      *      this position under water — below the floor the feed reads as unusable, not as cheap.
      */
     function test_pokeHealth_stampsAfterFeedRecovers() external {
-        _makeGenuinelyUnhealthy();
-
+        // The outage starts first: `bookForcedSpend` refreshes the stamp itself, so booking while the
+        // feed is up would stamp immediately and leave nothing for the recovery to start.
         provider.setUsable(address(soUSD), false);
+        _makeGenuinelyUnhealthy();
+        assertEq(module.unhealthySince(address(safe)), 0, "stamped by the booking during the outage");
+
         module.pokeHealth(address(safe));
         assertEq(module.unhealthySince(address(safe)), 0, "stamped during the outage");
 
         skip(GRACE + 1);
-        provider.setUsable(address(soUSD), true);
+        provider.setPrice(address(soUSD), 1e6);
+        assertLt(module.healthFactor(address(safe)), WAD, "setup: should be under water once priced");
+        assertEq(module.unhealthySince(address(safe)), 0, "stamp appeared before the recovery poke");
 
         module.pokeHealth(address(safe));
 
@@ -139,13 +144,11 @@ contract TenderAndHealthTest is V2Fixture {
         module.pokeHealth(address(safe));
         assertGt(module.unhealthySince(address(safe)), 0, "setup: expected a stamp");
 
-        // Repay the whole position from the caller's own tender.
-        uint256 debt = module.debtUsd(address(safe));
-        soUSD.mint(outsider, debt);
-        vm.startPrank(outsider);
-        soUSD.approve(address(module), type(uint256).max);
-        SolidCashModuleV2Setters(address(module)).repay(address(safe), address(soUSD), debt);
-        vm.stopPrank();
+        // Recover through price alone, with no module write: ~11.7k soUSD escrowed against 20k of
+        // debt is healthy at $2 (inside soUSD's 0.95-3 band), so only `pokeHealth` can clear the stamp.
+        provider.setPrice(address(soUSD), 2e6);
+        assertGe(module.healthFactor(address(safe)), WAD, "setup: price rise should restore health");
+        assertGt(module.unhealthySince(address(safe)), 0, "stamp cleared before the poke");
 
         module.pokeHealth(address(safe));
 
@@ -187,8 +190,10 @@ contract TenderAndHealthTest is V2Fixture {
      *      unusable feed rather than as a cheap asset.
      */
     function _makeGenuinelyUnhealthy() private {
+        // Read before the prank: a `balanceOf` in the argument list would consume it.
+        uint256 loose = soUSD.balanceOf(address(safe));
         vm.prank(address(safe));
-        soUSD.transfer(outsider, soUSD.balanceOf(address(safe)));
+        soUSD.transfer(outsider, loose);
 
         // 10k on top of setUp's 10k credit spend: total debt 20k against ~11.1k of capacity, so
         // the position is genuinely under water while staying inside `maxDebtPerSafeUsd` (25k),

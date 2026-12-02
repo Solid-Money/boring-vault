@@ -25,6 +25,7 @@ const REQUEST_ON_CHAIN_WITHDRAW_SELECTOR = '0x6bb3b476' // BoringQueue.requestOn
 const authorityAbi = [
     'function setRoleCapability(uint8 role, address target, bytes4 functionSig, bool enabled) external',
     'function setUserRole(address user, uint8 role, bool enabled) external',
+    'function setPublicCapability(address target, bytes4 functionSig, bool enabled) external',
 ]
 
 async function main() {

@@ -31,11 +31,16 @@ import {SpendModuleConfig} from "./SpendModuleConfig.sol";
  *        NEW_SPENDER=0x.. forge script script/spend-module/RotateSpenderKey.s.sol \
  *          --rpc-url fuse --broadcast --private-key $PRIVATE_KEY -vvv
  *
- *      Then, once the backend is signing with it:
- *        OLD_SPENDER=0x.. REVOKE=true forge script script/spend-module/RotateSpenderKey.s.sol \
+ *      Then, once the backend is signing with it (NEW_SPENDER again, so the revoke can confirm
+ *      the replacement is live before it removes the old key):
+ *        OLD_SPENDER=0x.. NEW_SPENDER=0x.. REVOKE=true forge script script/spend-module/RotateSpenderKey.s.sol \
  *          --rpc-url fuse --broadcast --private-key $PRIVATE_KEY -vvv
  *
  *      Rehearse either step by dropping --broadcast.
+ *
+ *      Once the authority is owned by the multisig, run either step without --broadcast from any
+ *      key: the script simulates the change as the owner and prints the `setUserRole` calldata
+ *      for the Safe to execute, as steps 01, 05 and 06 do.
  */
 contract RotateSpenderKey is SpendModuleConfig {
     function run() external {
@@ -54,7 +59,10 @@ contract RotateSpenderKey is SpendModuleConfig {
         console.log("Authority:        ", address(authority));
         console.log("Authority owner:  ", authority.owner());
         console.log("Signer:           ", msg.sender);
-        require(authority.owner() == msg.sender, "signer does not own the authority");
+        bool direct = authority.owner() == msg.sender;
+        if (!direct) {
+            console.log("Signer is not the authority owner - simulating as the owner and printing calldata.");
+        }
 
         // The capability, not just the assignment. A role that cannot call `spend` makes
         // the whole rotation a no-op that looks like it worked.
@@ -64,24 +72,38 @@ contract RotateSpenderKey is SpendModuleConfig {
         );
 
         if (revoke) {
-            _revoke(authority, oldSpender, newSpender);
+            _revoke(authority, oldSpender, newSpender, direct);
         } else {
-            _grant(authority, newSpender, oldSpender);
+            _grant(authority, newSpender, oldSpender, direct);
         }
     }
 
-    function _grant(FuseRolesAuthority authority, address newSpender, address oldSpender) private {
+    /// @dev Sends the role change when the signer owns the authority; otherwise simulates it as the
+    ///      owner and prints the calldata for the owner (the Safe) to execute.
+    function _setUserRole(FuseRolesAuthority authority, address user, bool enabled, bool direct) private {
+        if (direct) {
+            vm.startBroadcast();
+            authority.setUserRole(user, SPENDER_ROLE, enabled);
+            vm.stopBroadcast();
+            return;
+        }
+        vm.prank(authority.owner());
+        authority.setUserRole(user, SPENDER_ROLE, enabled);
+        console.log("\nSubmit from the authority owner:", authority.owner());
+        console.log("  to:  ", address(authority));
+        console.logBytes(abi.encodeWithSelector(authority.setUserRole.selector, user, SPENDER_ROLE, enabled));
+    }
+
+    function _grant(FuseRolesAuthority authority, address newSpender, address oldSpender, bool direct) private {
         require(newSpender != address(0), "NEW_SPENDER is required");
         require(!authority.doesUserHaveRole(newSpender, SPENDER_ROLE), "NEW_SPENDER already holds SPENDER_ROLE");
 
         console.log("\nGranting SPENDER_ROLE to:", newSpender);
 
-        vm.startBroadcast();
-        authority.setUserRole(newSpender, SPENDER_ROLE, true);
-        vm.stopBroadcast();
+        _setUserRole(authority, newSpender, true, direct);
 
         require(authority.doesUserHaveRole(newSpender, SPENDER_ROLE), "grant did not take effect");
-        console.log("Granted.");
+        console.log(direct ? "Granted." : "Grant simulated as the owner.");
 
         // Named explicitly so the second step cannot be run against the wrong address
         // from memory, and so it is obvious the old key is still live right now.
@@ -92,10 +114,11 @@ contract RotateSpenderKey is SpendModuleConfig {
         } else {
             console.log("  OLD_SPENDER=<previous sweep key>  (pass OLD_SPENDER here to have it echoed)");
         }
+        console.log("  NEW_SPENDER=", newSpender);
         console.log("  REVOKE=true forge script script/spend-module/RotateSpenderKey.s.sol --rpc-url fuse --broadcast");
     }
 
-    function _revoke(FuseRolesAuthority authority, address oldSpender, address newSpender) private {
+    function _revoke(FuseRolesAuthority authority, address oldSpender, address newSpender, bool direct) private {
         require(oldSpender != address(0), "OLD_SPENDER is required to revoke");
         require(authority.doesUserHaveRole(oldSpender, SPENDER_ROLE), "OLD_SPENDER does not hold SPENDER_ROLE");
 
@@ -113,14 +136,12 @@ contract RotateSpenderKey is SpendModuleConfig {
         console.log("\nReplacement key confirmed live:", newSpender);
         console.log("Revoking SPENDER_ROLE from:     ", oldSpender);
 
-        vm.startBroadcast();
-        authority.setUserRole(oldSpender, SPENDER_ROLE, false);
-        vm.stopBroadcast();
+        _setUserRole(authority, oldSpender, false, direct);
 
         require(!authority.doesUserHaveRole(oldSpender, SPENDER_ROLE), "revoke did not take effect");
         require(authority.doesUserHaveRole(newSpender, SPENDER_ROLE), "replacement lost SPENDER_ROLE");
 
-        console.log("Revoked. Rotation complete.");
+        console.log(direct ? "Revoked. Rotation complete." : "Revoke simulated as the owner.");
         console.log("");
         console.log("Update SPENDER in .env so VerifySpendModule.s.sol checks the new key.");
     }

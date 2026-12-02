@@ -15,6 +15,7 @@ interface IUUPS {
 interface ISolidCashModuleV1Read {
     function allowedTokens() external view returns (address[] memory);
     function getPriceUsd(address token) external view returns (uint256, bool);
+    function priceProvider() external view returns (address);
 }
 
 /**
@@ -43,8 +44,9 @@ interface ISolidCashModuleV1Read {
  *      Rehearse (reports any regression, broadcasts nothing):
  *        forge script script/spend-module/v2/UpgradePriceProviderV2.s.sol --fork-url $FUSE_RPC_URL -vvv
  *
- *      With a multisig UPGRADER_ROLE holder, CALLDATA_ONLY=1 deploys the implementation and prints
- *      the `upgradeToAndCall` payload without switching.
+ *      With a multisig UPGRADER_ROLE holder, CALLDATA_ONLY=1 deploys the implementation, simulates
+ *      the `upgradeToAndCall` payload locally as `UPGRADER` (default `OWNER`) and runs the same price
+ *      regression gate, then prints the payload without switching.
  */
 contract UpgradePriceProviderV2 is SpendModuleV2Config {
     function run() external {
@@ -55,6 +57,11 @@ contract UpgradePriceProviderV2 is SpendModuleV2Config {
 
         SolidPriceProviderV2 provider = SolidPriceProviderV2(proxy);
         ISolidCashModuleV1Read module = ISolidCashModuleV1Read(v1Module);
+
+        // Both snapshots are read through the v1 module, so they only test the proxy being upgraded
+        // if that is the provider the module uses. An overridden `SolidPriceProvider` alone would
+        // otherwise compare prices from an untouched provider.
+        require(module.priceProvider() == proxy, "v1 module prices through a different provider than the proxy");
 
         // Snapshot what the LIVE module accepts today, so the comparison afterwards means something.
         address[] memory tokens = module.allowedTokens();
@@ -77,9 +84,22 @@ contract UpgradePriceProviderV2 is SpendModuleV2Config {
 
         if (vm.envOr("CALLDATA_ONLY", false)) {
             vm.stopBroadcast();
+            bytes memory payload = abi.encodeCall(IUUPS.upgradeToAndCall, (address(implementation), ""));
+
+            // Simulate the exact payload as the role holder, locally and outside the broadcast, and
+            // run the same before/after comparison, so the multisig never receives a payload that
+            // has not passed the 1% gate. Nothing here is sent.
+            address upgrader = vm.envOr("UPGRADER", address(0));
+            if (upgrader == address(0)) upgrader = owner();
+            require(provider.hasRole(provider.UPGRADER_ROLE(), upgrader), "UPGRADER does not hold UPGRADER_ROLE");
+            vm.prank(upgrader);
+            (bool ok,) = proxy.call(payload);
+            require(ok, "simulated upgradeToAndCall reverted");
+            _requireNoRegression(module, tokens, before, usableBefore);
+
             console.log("\nCALLDATA_ONLY - submit from the UPGRADER_ROLE holder:");
             console.log("  to:  ", proxy);
-            console.logBytes(abi.encodeCall(IUUPS.upgradeToAndCall, (address(implementation), "")));
+            console.logBytes(payload);
             saveAddress("SolidPriceProviderV2Implementation", address(implementation));
             return;
         }

@@ -46,6 +46,8 @@ abstract contract SpendModuleVerifier is SpendModuleConfig {
         address guardian;
         address finalOwner;
         address priceAdmin;
+        /// @dev The account that bootstrapped the deployment, checked to have shed its provider roles.
+        address deployer;
     }
 
     VerifyContext internal ctx;
@@ -184,6 +186,10 @@ abstract contract SpendModuleVerifier is SpendModuleConfig {
             "SPENDER_ROLE may NOT call allowSpendToken"
         );
         _check(
+            !authority.doesRoleHaveCapability(SPENDER_ROLE, module, SolidCashModule.updateSpendToken.selector),
+            "SPENDER_ROLE may NOT call updateSpendToken"
+        );
+        _check(
             !authority.doesRoleHaveCapability(SPENDER_ROLE, module, SolidCashModule.setPriceProvider.selector),
             "SPENDER_ROLE may NOT call setPriceProvider"
         );
@@ -229,11 +235,11 @@ abstract contract SpendModuleVerifier is SpendModuleConfig {
         _check(provider.hasRole(UPGRADER_ROLE, ctx.finalOwner), "owner holds provider UPGRADER_ROLE");
         _check(provider.hasRole(PRICE_ADMIN_ROLE, ctx.priceAdmin), "price admin holds PRICE_ADMIN_ROLE");
         _check(
-            !provider.hasRole(DEFAULT_ADMIN_ROLE, msg.sender) || msg.sender == ctx.finalOwner,
+            !provider.hasRole(DEFAULT_ADMIN_ROLE, ctx.deployer) || ctx.deployer == ctx.finalOwner,
             "deployer no longer holds provider DEFAULT_ADMIN_ROLE"
         );
         _check(
-            !provider.hasRole(UPGRADER_ROLE, msg.sender) || msg.sender == ctx.finalOwner,
+            !provider.hasRole(UPGRADER_ROLE, ctx.deployer) || ctx.deployer == ctx.finalOwner,
             "deployer no longer holds provider UPGRADER_ROLE"
         );
     }

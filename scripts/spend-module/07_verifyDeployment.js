@@ -1,5 +1,7 @@
 /**
- * Step 07 — read-back verification. Run after 06, and again after 08.
+ * Step 07 — read-back verification of the final, post-handover state. Run after 08
+ * (deployAll runs it last). Run after 06 it reports the ownership checks as failures
+ * whenever the deployer is not config.owner, because the handover has not happened yet.
  *
  * Asserts the wiring that is either immutable or unrecoverable, plus the two things this
  * system's design depends on that no single contract enforces:
@@ -116,6 +118,10 @@ run('07_verifyDeployment', async () => {
     (await module.defaultDailyLimitUsd()).lte(maxDaily),
     'defaultDailyLimitUsd <= maxDailyLimitUsd (registerSafe would revert otherwise)'
   )
+  check(
+    (await module.defaultMonthlyLimitUsd()).lte(maxMonthly),
+    'defaultMonthlyLimitUsd <= maxMonthlyLimitUsd (registerSafe would revert otherwise)'
+  )
   check((await module.limitRaiseDelay()).gt(0), 'limitRaiseDelay is non-zero')
   check((await module.isPaused()) === false, 'module is not paused')
 
@@ -132,7 +138,14 @@ run('07_verifyDeployment', async () => {
   check(await authority.doesUserHaveRole(config.guardian, GUARDIAN), 'guardian key holds GUARDIAN_ROLE')
 
   // The spender must not be able to widen its own bounds.
-  for (const fn of ['setOrgCaps', 'allowSpendToken', 'setPriceProvider', 'setDustFloor', 'setDefaultLimits']) {
+  for (const fn of [
+    'setOrgCaps',
+    'allowSpendToken',
+    'updateSpendToken',
+    'setPriceProvider',
+    'setDustFloor',
+    'setDefaultLimits',
+  ]) {
     check(
       !(await authority.doesRoleHaveCapability(SPENDER, moduleAddress, sig(fn))),
       `SPENDER_ROLE may NOT call ${fn}`
@@ -156,12 +169,17 @@ run('07_verifyDeployment', async () => {
   // ── Ownership ─────────────────────────────────────────────────────────────
   console.log('\nOwnership:')
   const [signer] = await ethers.getSigners()
+  // The account that bootstrapped the deployment. Defaults to the signer (right when deployAll
+  // runs this); set DEPLOYER when verifying from another account, or the deployer-role checks
+  // below test the wrong address.
+  const deployer = process.env.DEPLOYER || signer.address
+  if (!process.env.DEPLOYER) warn(`DEPLOYER unset — checking the signer ${signer.address} as the deployer`)
   const moduleOwner = await module.owner()
   const authorityOwner = await authority.owner()
 
-  if (eq(moduleOwner, signer.address) || eq(authorityOwner, signer.address)) {
+  if (eq(moduleOwner, deployer) || eq(authorityOwner, deployer)) {
     warn(
-      `deployer still owns module=${eq(moduleOwner, signer.address)} authority=${eq(authorityOwner, signer.address)}` +
+      `deployer still owns module=${eq(moduleOwner, deployer)} authority=${eq(authorityOwner, deployer)}` +
         ' — run 08_handOverOwnership.js'
     )
   }
@@ -175,11 +193,11 @@ run('07_verifyDeployment', async () => {
   check(await provider.hasRole(DEFAULT_ADMIN_ROLE, config.owner), 'owner holds provider DEFAULT_ADMIN_ROLE')
   check(await provider.hasRole(UPGRADER_ROLE, config.owner), 'owner holds provider UPGRADER_ROLE')
   check(
-    !(await provider.hasRole(DEFAULT_ADMIN_ROLE, signer.address)) || eq(signer.address, config.owner),
+    !(await provider.hasRole(DEFAULT_ADMIN_ROLE, deployer)) || eq(deployer, config.owner),
     'deployer no longer holds provider DEFAULT_ADMIN_ROLE'
   )
   check(
-    !(await provider.hasRole(UPGRADER_ROLE, signer.address)) || eq(signer.address, config.owner),
+    !(await provider.hasRole(UPGRADER_ROLE, deployer)) || eq(deployer, config.owner),
     'deployer no longer holds provider UPGRADER_ROLE'
   )
 

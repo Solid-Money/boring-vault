@@ -14,6 +14,6 @@ Steps:
    - Extract and validate addresses from calldata using `abi.decode`
    - Return `(bytes memory addressesFound)` with packed addresses for sanitization
 4. Place the new file in `src/base/DecodersAndSanitizers/Solid/`
-5. Compile with `forge build` to verify
+5. Compile with `forge build --skip script/POC` to verify (the skip avoids `script/POC/Deploy/DeployAuthorityAndAuthorizeAddress.s.sol`, which is broken and fails a plain `forge build` before reaching the new decoder)
 
 Protocol to integrate: $ARGUMENTS

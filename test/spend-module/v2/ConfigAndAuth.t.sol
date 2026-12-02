@@ -67,6 +67,16 @@ contract ConfigAndAuthTest is V2Fixture {
         TokenConfig memory live =
             SolidCashModuleV2Setters(address(module)).getTokenConfig(address(soUSD));
         assertEq(live.liquidationThreshold, 0.95e18, "threshold cut applied immediately");
+
+        // Scheduled, not dropped: once the delay has passed, the requested cut is what goes live.
+        vm.expectRevert(SolidCashStorageV2.ConfigNotReady.selector);
+        _callSetters(abi.encodeCall(SolidCashModuleV2Setters.commitTokenConfig, (address(soUSD))));
+
+        skip(_params().paramChangeDelay);
+        _callSetters(abi.encodeCall(SolidCashModuleV2Setters.commitTokenConfig, (address(soUSD))));
+
+        live = SolidCashModuleV2Setters(address(module)).getTokenConfig(address(soUSD));
+        assertEq(live.liquidationThreshold, 0.91e18, "scheduled threshold cut never applied");
     }
 
     function test_classifier_loweringLtvIsRiskIncreasing() external pure {

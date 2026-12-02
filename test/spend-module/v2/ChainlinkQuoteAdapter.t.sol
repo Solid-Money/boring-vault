@@ -82,6 +82,20 @@ contract ChainlinkQuoteAdapterTest is Test {
         assertEq(price, 2_777_777_777, "composition is wrong");
     }
 
+    /// @dev Same 3000 / 1.08 case with legs at different scales (18 over 8 decimals): an adapter
+    ///      that divided the raw answers without normalising each leg would be off by 1e10.
+    function test_price_composed_normalisesEachLegsDecimals() external {
+        MockAggregatorV3 ethUsd18 = new MockAggregatorV3(18, 3000e18);
+
+        vm.prank(owner);
+        adapter.setQuote(weth, address(ethUsd18), STALENESS, address(eurUsd), STALENESS);
+
+        (uint256 price, bool usable,) = adapter.price(weth);
+
+        assertTrue(usable, "composed feed should be usable");
+        assertEq(price, 2_777_777_777, "per-leg decimal normalisation is wrong");
+    }
+
     /// @dev Numerator omitted entirely: the reciprocal of a feed, which is how a dollar stable is
     ///      priced on a euro book.
     function test_price_reciprocal() external {

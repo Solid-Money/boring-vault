@@ -7,7 +7,8 @@
  * capability table and nowhere else. Sharing the vault's authority would put that table
  * under the vault owner's control and give whoever administers it a path to the spend role.
  *
- * Set `existingAuthority` in config.js to skip this and reuse one deliberately.
+ * Set `existingAuthority` in config.js (plus ACK_SHARED_AUTHORITY_SPENDERS=true) to skip this
+ * and reuse one deliberately.
  *
  * Deployed with the deployer as owner so step 05 can set capabilities; step 08 hands it to
  * the real owner.
@@ -21,6 +22,14 @@ run('02_deployCashAuthority', async (signer) => {
   const config = getConfig(network.name)
 
   if (config.existingAuthority) {
+    // RolesAuthority cannot list its members, and step 05 grants SPENDER_ROLE `spend` on the new
+    // module, so every account already holding SPENDER_ROLE here gains spend access. Require an
+    // explicit acknowledgement of that, as DeploySpendModule.s.sol does.
+    if (process.env.ACK_SHARED_AUTHORITY_SPENDERS !== 'true') {
+      throw new Error(
+        'existingAuthority grants spend to its current SPENDER_ROLE holders: set ACK_SHARED_AUTHORITY_SPENDERS=true to accept, or clear existingAuthority to deploy a dedicated authority'
+      )
+    }
     await requireHasCode(config.existingAuthority, 'existing authority')
     console.log(`Reusing configured authority: ${config.existingAuthority}`)
     saveAddress('FuseRolesAuthority', config.existingAuthority)

@@ -165,11 +165,29 @@ abstract contract SpendModuleV2Verifier is SpendModuleV2Config {
 
     function _verifyTokens(VerifyContext memory c) private view {
         address[] memory allowed = c.core.allowedTokens();
-        require(allowed.length == 3, "unexpected allowlist size");
+
+        // The expected identities and flags. The ceiling arguments only shape soUSD's dynamic band,
+        // which is checked separately below, so placeholders are fine here.
+        SpendTokenParams[] memory want = spendTokens(1e6, uint64(block.timestamp));
+        require(allowed.length == want.length, "unexpected allowlist size");
 
         for (uint256 i = 0; i < allowed.length; ++i) {
             address token = allowed[i];
             TokenConfig memory cfg = SolidCashModuleV2Setters(address(c.core)).getTokenConfig(token);
+
+            // Identity and role of each asset, not just its price: a token can stay allowlisted and
+            // priceable after its `spendable` flag is cleared, and card settlement then cannot use it.
+            bool found;
+            for (uint256 j = 0; j < want.length; ++j) {
+                if (want[j].token != token) continue;
+                found = true;
+                require(cfg.spendable == want[j].config.spendable, string.concat(want[j].label, ": spendable flag"));
+                require(
+                    cfg.collateral == want[j].config.collateral, string.concat(want[j].label, ": collateral flag")
+                );
+                break;
+            }
+            require(found, "allowlisted token is not in the config's spendTokens()");
 
             require(cfg.tokenDecimals == ERC20(token).decimals(), "token decimals disagree");
             require(!c.core.tokenPaused(token), "token deployed paused");
@@ -414,6 +432,9 @@ abstract contract SpendModuleV2Verifier is SpendModuleV2Config {
 
         SolidLiquidator liq = SolidLiquidator(c.liquidator);
         require(liq.module() == address(c.core), "liquidator points at a different module");
+        // `_verifyRoles` checks the operator's grant on `c.authority`; that only means something if
+        // it is the authority the liquidator actually consults.
+        require(address(liq.authority()) == address(c.authority), "liquidator uses a different authority");
         // The step that makes a seizure unprofitable for whoever triggers it: both legs converge on
         // the module's own immutable settlement destination.
         require(liq.settlementTreasury() == c.treasury, "liquidator treasury is not the module's");
@@ -504,6 +525,16 @@ abstract contract SpendModuleV2Verifier is SpendModuleV2Config {
 
     // ========================================= SEAL =========================================
 
+    /**
+     * @dev Whether an unsealed setters half is reported rather than fatal. The final step F run must
+     *      fail until the seal lands, so the standalone verifier only tolerates it when the operator
+     *      says this is a staging run (after step C or D) with `ALLOW_UNSEALED=true`. The deploy
+     *      script overrides this, because its inline verification is by definition before step E.
+     */
+    function _allowUnsealed() internal view virtual returns (bool) {
+        return vm.envOr("ALLOW_UNSEALED", false);
+    }
+
     function _verifySeal(VerifyContext memory c) private view {
         if (c.core.settersSealed()) {
             console.log("  setters               SEALED");
@@ -514,7 +545,9 @@ abstract contract SpendModuleV2Verifier is SpendModuleV2Config {
         console.log("    Until it is, `setSettersImpl` is a delegatecall target that can replace the");
         console.log("    module's behaviour and move every escrowed token. It is owner-only and no");
         console.log("    role can be granted it, so the exposure is the owner multisig - but the");
-        console.log("    contract documents itself as non-upgradeable, and that is only true after:");
-        console.log("      forge script script/spend-module/v2/SealSettersV2.s.sol --rpc-url fuse --broadcast");
+        console.log("    contract documents itself as non-upgradeable, and that is only true after the");
+        console.log("    owner multisig executes the payload from:");
+        console.log("      CALLDATA_ONLY=1 forge script script/spend-module/v2/SealSettersV2.s.sol --rpc-url fuse");
+        require(_allowUnsealed(), "setters not sealed - final verification fails until step E (ALLOW_UNSEALED=true for staging)");
     }
 }

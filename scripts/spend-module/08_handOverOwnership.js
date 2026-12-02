@@ -26,16 +26,34 @@ run('08_handOverOwnership', async (signer) => {
   const config = getConfig(network.name)
   const owner = requireConfigured(config.owner, 'owner')
 
-  if (eq(owner, signer.address)) {
-    console.log('Configured owner is the deployer — nothing to hand over.')
-    console.log('For production this should be the timelocked multisig, not an EOA.')
-    return
-  }
-
   const provider = await ethers.getContractAt(
     FQN.provider,
     requireAddress('SolidPriceProvider', '00_deploySolidPriceProvider.js')
   )
+  const DEFAULT_ADMIN_ROLE = ethers.constants.HashZero
+  const PRICE_ADMIN_ROLE = ethers.utils.id('PRICE_ADMIN_ROLE')
+  const UPGRADER_ROLE = ethers.utils.id('UPGRADER_ROLE')
+  const priceAdmin = config.priceAdmin || owner
+
+  if (eq(owner, signer.address)) {
+    console.log('Configured owner is the deployer — no ownership to hand over.')
+    console.log('For production this should be the timelocked multisig, not an EOA.')
+    // The owner keeps its own roles, but a separate configured price admin still gets its role.
+    if (!eq(priceAdmin, owner) && !(await provider.hasRole(PRICE_ADMIN_ROLE, priceAdmin))) {
+      const tx = await provider.grantRole(PRICE_ADMIN_ROLE, priceAdmin)
+      await tx.wait()
+      console.log(`  grant PRICE_ADMIN_ROLE to ${priceAdmin} — tx ${tx.hash}`)
+    }
+    return
+  }
+
+  // Same guard as HandOverOwnership.s.sol: a price admin equal to the signer skips the grant
+  // below (already held) and then loses the role in the renounce loop, orphaning it.
+  if (eq(priceAdmin, signer.address)) {
+    throw new Error(
+      'config.priceAdmin is the signer: point it at the owner or a separate key, or the renounce below orphans PRICE_ADMIN_ROLE'
+    )
+  }
   const authority = await ethers.getContractAt(
     FQN.authority,
     requireAddress('FuseRolesAuthority', '02_deployCashAuthority.js')
@@ -45,15 +63,10 @@ run('08_handOverOwnership', async (signer) => {
     requireAddress('SolidCashModule', '03_deploySolidCashModule.js')
   )
 
-  const DEFAULT_ADMIN_ROLE = ethers.constants.HashZero
-  const PRICE_ADMIN_ROLE = ethers.utils.id('PRICE_ADMIN_ROLE')
-  const UPGRADER_ROLE = ethers.utils.id('UPGRADER_ROLE')
-
   // PRICE_ADMIN is day-to-day feed configuration; UPGRADER can replace the implementation
   // over live user funds. The contract's own docs call for these to be different keys.
   // `priceAdmin` falls back to the owner when unset, which is safe but means one key does
   // both — set it explicitly for production.
-  const priceAdmin = config.priceAdmin || owner
   if (eq(priceAdmin, owner)) {
     console.warn(
       'WARNING: PRICE_ADMIN_ROLE and UPGRADER_ROLE will both sit on the owner.\n' +

@@ -31,7 +31,8 @@ import {SpendModuleVerifier} from "./SpendModuleVerifier.sol";
  *        forge script script/spend-module/DeploySpendModule.s.sol --rpc-url fuse --broadcast --slow -vvv
  *
  *      Required env: SPENDER, GUARDIAN, SETTLEMENT_TREASURY.
- *      Optional: OWNER, PRICE_ADMIN, EXISTING_AUTHORITY, SKIP_HANDOVER.
+ *      Optional: OWNER, PRICE_ADMIN, EXISTING_AUTHORITY (needs ACK_SHARED_AUTHORITY_SPENDERS=true),
+ *      SKIP_HANDOVER.
  *
  *      State is carried in a struct rather than locals because the full sequence otherwise exceeds
  *      the EVM's addressable stack depth.
@@ -81,7 +82,8 @@ contract DeploySpendModule is SpendModuleVerifier {
                 spender: d.spender,
                 guardian: d.guardian,
                 finalOwner: d.finalOwner,
-                priceAdmin: d.priceAdmin
+                priceAdmin: d.priceAdmin,
+                deployer: d.deployer
             })
         );
     }
@@ -106,6 +108,24 @@ contract DeploySpendModule is SpendModuleVerifier {
             );
         }
         require(d.treasury != d.deployer, "settlementTreasury must not be the deployer");
+
+        // Same guard as HandOverOwnership.s.sol: when the handover runs, a PRICE_ADMIN equal to the
+        // deployer skips the grant (already held) and then renounces it, orphaning the role.
+        if (d.finalOwner != d.deployer && !vm.envOr("SKIP_HANDOVER", false)) {
+            require(
+                d.priceAdmin != d.deployer,
+                "PRICE_ADMIN is the deployer: point it at the owner or a separate key, or the handover orphans the role"
+            );
+        }
+
+        // A reused authority cannot list its members, and every existing SPENDER_ROLE holder gains
+        // `spend` on the new module. Reuse only on an explicit acknowledgement of that.
+        if (existingAuthority() != address(0)) {
+            require(
+                vm.envOr("ACK_SHARED_AUTHORITY_SPENDERS", false),
+                "EXISTING_AUTHORITY grants spend to its current SPENDER_ROLE holders: set ACK_SHARED_AUTHORITY_SPENDERS=true to accept, or deploy a dedicated authority"
+            );
+        }
 
         console.log("Deployer:           ", d.deployer);
         console.log("Final owner:        ", d.finalOwner);
