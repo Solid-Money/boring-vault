@@ -225,8 +225,13 @@ contract SolidCashModuleV3Setters is SolidCashStorageV3 {
         }
     }
 
-    /// @notice Applies a matured risk-increasing change. Permissionless once ready.
-    function commitTokenConfig(address token) external onlyDelegated {
+    /**
+     * @notice Applies a matured risk-increasing change. Permissionless once ready.
+     * @dev Under the shared guard, so it cannot run from inside a guarded operation (a Safe's own
+     *      code during a collateral pull, say), where that operation has already memoized prices
+     *      read under the old band and would finish its checks against a mix of old and new.
+     */
+    function commitTokenConfig(address token) external onlyDelegated nonReentrant {
         CashStorage storage s = _s();
         PendingTokenConfig memory pending = s.pendingTokenConfig[token];
         if (pending.activationTime == 0) revert NoPendingConfig();
@@ -376,7 +381,7 @@ contract SolidCashModuleV3Setters is SolidCashStorageV3 {
         PriceMemo memory m = _newMemo(safe);
         (uint256 amountUsd, uint256 tokenAmount) = _sizeRepay($, token, amount, m);
 
-        _reduceDebt($, amountUsd);
+        _reduceDebtOrRevert($, amountUsd);
         IERC20(token).safeTransferFrom(msg.sender, settlementTreasury, tokenAmount);
 
         _refreshHealthStamp(safe, $, m);
@@ -402,7 +407,7 @@ contract SolidCashModuleV3Setters is SolidCashStorageV3 {
         PriceMemo memory m = _newMemo(safe);
         (uint256 amountUsd, uint256 tokenAmount) = _sizeRepay($, token, amount, m);
 
-        _reduceDebt($, amountUsd);
+        _reduceDebtOrRevert($, amountUsd);
         _collectFromSafe(safe, token, tokenAmount);
 
         _refreshHealthStamp(safe, $, m);
@@ -433,7 +438,7 @@ contract SolidCashModuleV3Setters is SolidCashStorageV3 {
         (uint256 hfBefore,) = _healthFactor(safe, $, m);
 
         _debitCollateral(safe, token, tokenAmount);
-        _reduceDebt($, amountUsd);
+        _reduceDebtOrRevert($, amountUsd);
         IERC20(token).safeTransfer(settlementTreasury, tokenAmount);
 
         (uint256 hfAfter,) = _healthFactor(safe, $, m);
@@ -442,6 +447,17 @@ contract SolidCashModuleV3Setters is SolidCashStorageV3 {
         _refreshHealthStamp(safe, $, m);
         emit RepaidFromCollateral(safe, token, tokenAmount, amountUsd);
         if (feeAmount != 0) emit CollateralRepayFeeCharged(safe, token, feeAmount);
+    }
+
+    /**
+     * @dev `_reduceDebt` for the repay paths, which take value from the payer: refuses a payment
+     *      too small to retire one normalized unit. Below `interestIndex / WAD` USD units the debt
+     *      rounds to no change at all, and the tokens would still have been taken.
+     */
+    function _reduceDebtOrRevert(SafeConfig storage $, uint256 amountUsd) private {
+        uint256 before = $.normalizedDebt;
+        _reduceDebt($, amountUsd);
+        if ($.normalizedDebt == before) revert AmountZero();
     }
 
     /// @dev `repayFromCollateral`'s sizing, split out only to keep that function under the stack limit.

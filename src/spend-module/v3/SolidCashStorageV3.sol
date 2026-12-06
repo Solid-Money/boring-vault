@@ -675,16 +675,6 @@ abstract contract SolidCashStorageV3 is Initializable, ReentrancyGuardUpgradeabl
         if (ok || ret.length != 4 || bytes4(ret) != NoPendingWithdrawal.selector) revert PredecessorBusy();
     }
 
-    /**
-     * @dev Takes a forced booking's unwound amount off the forced-liability figure. Callers run it
-     *      BEFORE `_reduceDebt`, which then caps the figure at what is still owed: the other way
-     *      round, the cap and this subtraction would both take the same dollars off.
-     */
-    function _reduceForcedDebt(SafeConfig storage $, uint256 amountUsd) internal {
-        uint256 forced = $.forcedDebtUsd;
-        $.forcedDebtUsd = forced > amountUsd ? forced - amountUsd : 0;
-    }
-
     function _requireDebtCaps(SafeConfig storage $, address safe) internal view {
         CashStorage storage s = _s();
         if (!_limitsWaived(safe) && _debtOf($) > s.params.maxDebtPerSafeUsd) revert ExceedsSafeDebtCap();
@@ -714,8 +704,16 @@ abstract contract SolidCashStorageV3 is Initializable, ReentrancyGuardUpgradeabl
      *      is capped at what is still owed and is zero once nothing is. In v2 only a reversal moved
      *      it, so a Safe that repaid a forced spend in full kept the figure for good, and with it
      *      a full grace period before every later liquidation (`_requireLiquidatable` never takes
-     *      the deep-crash shortcut while it is non-zero). A repayment counts against ordinary debt
-     *      first, so the figure only falls once the debt itself is smaller than it.
+     *      the deep-crash shortcut while it is non-zero).
+     *
+     *      **Every credit counts against ordinary debt first**, a refund of a forced booking
+     *      included, so the figure only falls once the debt itself is smaller than it. A refund is
+     *      deliberately not subtracted from the figure by booking. The figure is one number for the
+     *      whole Safe, not a per-booking ledger: once a repayment has capped it, a later refund of a
+     *      forced booking that was already paid would take the protection of a DIFFERENT, still
+     *      outstanding forced booking with it, opening the deep-crash shortcut against that one.
+     *      Keeping it at most the debt can overstate it after such a refund, which only ever means a
+     *      full grace period: the side that protects the user.
      */
     function _reduceDebt(SafeConfig storage $, uint256 amountUsd) internal {
         CashStorage storage s = _s();
@@ -830,7 +828,10 @@ abstract contract SolidCashStorageV3 is Initializable, ReentrancyGuardUpgradeabl
             uint256 loose = IERC20(token).balanceOf(safe);
             if (amount > loose) amount = loose;
         }
-        if (amount == 0) return 0;
+        // Nothing is locked that would add no power: a dust balance would otherwise take one of the
+        // Safe's escrow slots for nothing, and the next preferred token would then be skipped,
+        // which the lens (quoting that token) cannot foresee.
+        if (amount.mulDiv(price, unit, Math.Rounding.Floor).mulDiv(cfg.ltv, WAD, Math.Rounding.Floor) == 0) return 0;
 
         uint256 received = _pullCollateral(safe, token, amount, strict);
         if (received == 0) return 0;

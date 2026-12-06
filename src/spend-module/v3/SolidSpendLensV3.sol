@@ -15,6 +15,8 @@ import {
 
 /// @dev The v2 read surface, plus the v3 reads the lens needs.
 interface ISolidCashModuleV3Read is ISolidCashModuleV2Read {
+    /// @dev The interest index as of now. v2 has the same getter, so either core answers it.
+    function currentIndex() external view returns (uint256);
     function escrowedTokensOf(address safe) external view returns (address[] memory);
     function maxEscrowedTokens() external view returns (uint8);
     function predecessor() external view returns (address);
@@ -291,8 +293,8 @@ contract SolidSpendLensV3 {
         }
 
         for (uint256 i = 0; i < loose.length; ++i) {
-            uint256 gain = _prospective(core, safe, loose[i]);
-            if (gain == 0) continue;
+            (uint256 gain, bool locks) = _prospective(core, safe, loose[i]);
+            if (!locks) continue;
             if (core.collateralOf(safe, loose[i]) == 0) {
                 if (newSlots == 0) continue;
                 --newSlots;
@@ -320,22 +322,29 @@ contract SolidSpendLensV3 {
     }
 
     /**
-     * @dev Power a LOOSE balance would add if locked, at the same buffered ratio `_lockOne` uses.
-     *      Zero exactly when `_lockOne` would skip the token for its own reasons (not collateral,
-     *      paused, no LTV, no usable in-band price, nothing loose), so a token that would not be
-     *      locked never takes one of the free escrow slots in `_credit`.
+     * @dev Power a LOOSE balance would add if locked, at the same buffered ratio `_lockOne` uses,
+     *      and whether `_lockOne` would lock it at all. `locks` mirrors `_lockOne`'s own skips (not
+     *      collateral, paused, no usable in-band price, nothing loose, or a balance worth no power
+     *      at the token's real LTV), so a token takes one of the free escrow slots in `_credit`
+     *      exactly when execution would spend one on it. `gain` can be zero while `locks` is true,
+     *      because it is quoted at the lower buffered ratio: such a token still takes a slot.
      */
-    function _prospective(ISolidCashModuleV2Read core, address safe, address token) private view returns (uint256) {
+    function _prospective(ISolidCashModuleV2Read core, address safe, address token)
+        private
+        view
+        returns (uint256 gain, bool locks)
+    {
         TokenConfig memory cfg = core.getTokenConfig(token);
-        if (!cfg.collateral || core.tokenPaused(token)) return 0;
+        if (!cfg.collateral || core.tokenPaused(token)) return (0, false);
         (uint256 price, bool usable, bool inBand) = core.getPriceUsd(token);
-        if (!usable || !inBand) return 0;
+        if (!usable || !inBand) return (0, false);
 
         uint256 balance = IERC20(token).balanceOf(safe);
-        if (balance == 0) return 0;
+        if (balance == 0) return (0, false);
 
         uint256 looseUsd = balance.mulDiv(price, 10 ** cfg.tokenDecimals, Math.Rounding.Floor);
-        return looseUsd.mulDiv(core.effectiveTargetLtv(token), WAD, Math.Rounding.Floor);
+        locks = looseUsd.mulDiv(cfg.ltv, WAD, Math.Rounding.Floor) != 0;
+        gain = looseUsd.mulDiv(core.effectiveTargetLtv(token), WAD, Math.Rounding.Floor);
     }
 
     /**
@@ -353,16 +362,22 @@ contract SolidSpendLensV3 {
         if (power <= c.debtUsd) return 0;
         uint256 headroom = power - c.debtUsd;
 
+        // The core stores debt normalized UP and reads it back UP, so booking `x` can raise the
+        // debt it then checks against each cap by up to `x + ceil(index / WAD)`. The caps' room is
+        // quoted net of that, so spending the quoted maximum never trips `ExceedsSafeDebtCap` or
+        // `ExceedsGlobalDebtCap`.
+        uint256 slack = ISolidCashModuleV3Read(address(core)).currentIndex().ceilDiv(WAD);
+
         uint256 room;
         if (!waived) {
-            if (c.debtUsd >= p.maxDebtPerSafeUsd) return 0;
-            room = p.maxDebtPerSafeUsd - c.debtUsd;
+            if (c.debtUsd + slack >= p.maxDebtPerSafeUsd) return 0;
+            room = p.maxDebtPerSafeUsd - c.debtUsd - slack;
             if (headroom > room) headroom = room;
         }
 
         uint256 total = core.totalDebtUsd();
-        if (total >= p.maxGlobalDebtUsd) return 0;
-        room = p.maxGlobalDebtUsd - total;
+        if (total + slack >= p.maxGlobalDebtUsd) return 0;
+        room = p.maxGlobalDebtUsd - total - slack;
         if (headroom > room) headroom = room;
 
         if (waived) return headroom;

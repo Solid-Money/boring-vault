@@ -258,9 +258,11 @@ contract SolidCashModuleV3 is SolidCashStorageV3, UUPSUpgradeable {
 
     /**
      * @notice Reconciles a booked spend against the settled amount (tip, FX, partial capture).
-     * @dev An increase re-runs every check a credit spend runs; a decrease is a plain debt
-     *      reduction, never below what has been reversed. Bounded against the ORIGINAL authorization
-     *      so repeated adjustments cannot ratchet.
+     * @dev An increase re-runs the pause, mode, debt-cap and borrowing-power checks a credit
+     *      spend runs (not the spending limit or the module-enabled check: it settles a booking that
+     *      already passed them); a decrease is a plain debt reduction, never below what has been
+     *      reversed, and open in any mode. Bounded against the ORIGINAL authorization so repeated
+     *      adjustments cannot ratchet.
      */
     function adjustBookedSpend(
         address safe,
@@ -284,8 +286,11 @@ contract SolidCashModuleV3 is SolidCashStorageV3, UUPSUpgradeable {
         PriceMemo memory m = _newMemo(safe);
 
         if (newAmountUsd > from) {
-            // Risk-increasing: honours the guardian's switches like the spend paths.
+            // Risk-increasing: honours the guardian's switches and the Safe's mode like the spend
+            // paths. A Safe that left credit takes no new credit debt, a capture's top-up included,
+            // exactly as `bookForcedSpend` refuses it: the backend collects that delta as a debit.
             _requireNotPaused(safe);
+            _requirePath($, Mode.Credit);
 
             uint256 delta = newAmountUsd - from;
             _addDebt($, delta);
@@ -297,10 +302,9 @@ contract SolidCashModuleV3 is SolidCashStorageV3, UUPSUpgradeable {
             (uint256 power,,) = _positionValue(safe, m);
             if (_debtOf($) > power) revert ExceedsBorrowingPower();
         } else if (newAmountUsd < from) {
-            uint256 delta = from - newAmountUsd;
-            // Forced figure first: `_reduceDebt` then caps it at what is still owed.
-            if (record.isForced) _reduceForcedDebt($, delta);
-            _reduceDebt($, delta);
+            // The forced figure follows the debt down inside `_reduceDebt`; see there for why a
+            // forced booking's decrease is not subtracted from it directly.
+            _reduceDebt($, from - newAmountUsd);
         }
 
         _refreshHealthStamp(safe, $, m);
@@ -330,8 +334,7 @@ contract SolidCashModuleV3 is SolidCashStorageV3, UUPSUpgradeable {
         s.booked[safe][txId].reversedUsd = _toU72(uint256(record.reversedUsd) + amountUsd);
 
         SafeConfig storage $ = s.safeConfig[safe];
-        // Forced figure first: `_reduceDebt` then caps it at what is still owed.
-        if (record.isForced) _reduceForcedDebt($, amountUsd);
+        // The forced figure follows the debt down inside `_reduceDebt`.
         _reduceDebt($, amountUsd);
         _refreshHealthStamp(safe, $, _newMemo(safe));
 
