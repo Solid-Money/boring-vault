@@ -116,6 +116,12 @@ contract DeploySpendModule is SpendModuleVerifier {
         }
         require(d.treasury != d.deployer, "settlementTreasury must not be the deployer");
 
+        // Every role this script hands to someone other than the deployer goes to a contract. The
+        // deployer itself is allowed only in a rehearsal where it stays owner, which the script
+        // flags loudly at the end.
+        if (d.finalOwner != d.deployer) requireContractHolder(d.finalOwner, "OWNER");
+        if (d.priceAdmin != d.deployer) requireContractHolder(d.priceAdmin, "PRICE_ADMIN");
+
         // Same guard as HandOverOwnership.s.sol: when the handover runs, a PRICE_ADMIN equal to the
         // deployer skips the grant (already held) and then renounces it, orphaning the role.
         if (d.finalOwner != d.deployer && !vm.envOr("SKIP_HANDOVER", false)) {

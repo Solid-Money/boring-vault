@@ -56,7 +56,12 @@ Three have no safe default and the script refuses to run without them:
 | `SPENDER` | Backend sweep key. Gets `SPENDER_ROLE` and nothing else. |
 | `GUARDIAN` | Pause key. Deliberately not the spender. |
 
-Optional: `OWNER` (defaults to the multisig constant in `SpendModuleConfig`), `PRICE_ADMIN`,
+Also required: `OWNER`, the multisig or timelock that will own the deployment. There is no default:
+the old one was a deployer key, not the owner. `OWNER` and `PRICE_ADMIN` must both be contracts; the
+deploy and handover scripts refuse a plain key for either, except the deployer itself in a rehearsal
+that keeps ownership (`SKIP_HANDOVER`).
+
+Optional: `PRICE_ADMIN`,
 `EXISTING_AUTHORITY` (requires `ACK_SHARED_AUTHORITY_SPENDERS=true`: every account already holding
 `SPENDER_ROLE` on a reused authority gains `spend` on the new module), `SKIP_HANDOVER`.
 

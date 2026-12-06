@@ -179,10 +179,25 @@ abstract contract SpendModuleConfig is Script {
 
     /**
      * @notice Owns the module and the authority, and holds UPGRADER_ROLE on the provider.
-     * @dev Timelocked multisig in production. Override with the OWNER env var.
+     * @dev Required, no default, as in the v2 scripts. The old default (0x3B69…779B) was a deployer
+     *      EOA, not the owner: live v1 on Fuse is owned by the multisig
+     *      0xBA308f2919aa20fbD58fc7406451077fe32F1F29. A default naming the wrong address would hand a
+     *      fresh deployment to a single key, so the operator must state it.
      */
     function owner() internal view returns (address) {
-        return vm.envOr("OWNER", 0x3B694d634981Ace4B64a27c48bffe19f1447779B);
+        return _requireEnvAddress("OWNER");
+    }
+
+    /**
+     * @dev For an address that will hold the module's ownership or PRICE_ADMIN_ROLE: it must be a
+     *      contract (a multisig or timelock), never a plain key. Either role over live user funds on
+     *      one private key is a single point of compromise.
+     */
+    function requireContractHolder(address holder, string memory key) internal view {
+        require(
+            holder.code.length != 0,
+            string.concat(key, " has no code: it must be a multisig or timelock, never a plain key")
+        );
     }
 
     /// @notice Backend sweep key (KMS in production). Gets SPENDER_ROLE.

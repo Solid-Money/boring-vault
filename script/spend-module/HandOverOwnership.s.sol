@@ -33,6 +33,8 @@ contract HandOverOwnership is SpendModuleConfig {
         address newPriceAdmin = priceAdmin();
 
         require(finalOwner != deployer, "configured owner is the signer - nothing to hand over");
+        requireContractHolder(finalOwner, "OWNER");
+        requireContractHolder(newPriceAdmin, "PRICE_ADMIN");
 
         // PRICE_ADMIN is the one role this script can silently ORPHAN, and it is the default
         // configuration that does it: `priceAdmin()` falls back to `owner()`, but a .env carried over
