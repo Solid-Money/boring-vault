@@ -30,9 +30,9 @@ import {SpendModuleVerifier} from "./SpendModuleVerifier.sol";
  *      Deploy:
  *        forge script script/spend-module/DeploySpendModule.s.sol --rpc-url fuse --broadcast --slow -vvv
  *
- *      Required env: SPENDER, GUARDIAN, SETTLEMENT_TREASURY.
- *      Optional: OWNER, PRICE_ADMIN, EXISTING_AUTHORITY (needs ACK_SHARED_AUTHORITY_SPENDERS=true),
- *      SKIP_HANDOVER.
+ *      Required env: OWNER (a multisig or timelock), SPENDER, GUARDIAN, SETTLEMENT_TREASURY.
+ *      Optional: PRICE_ADMIN (a contract too; defaults to OWNER), EXISTING_AUTHORITY (needs
+ *      ACK_SHARED_AUTHORITY_SPENDERS=true), SKIP_HANDOVER.
  *
  *      State is carried in a struct rather than locals because the full sequence otherwise exceeds
  *      the EVM's addressable stack depth.
