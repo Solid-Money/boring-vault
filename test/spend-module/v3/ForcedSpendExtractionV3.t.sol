@@ -178,7 +178,6 @@ contract ForcedSpendExtractionV3Test is V3Fixture {
 
         uint256 attackerSoUsdBefore = soUSD.balanceOf(attacker);
         uint256 treasurySoUsdBefore = soUSD.balanceOf(treasury);
-        uint256 safeCollateralBefore = module.collateralOf(address(safe), address(soUSD));
 
         // Unbacked, as the attack needs: with its loose balance in reach the lock would cover it.
         uint256 drained = soUSD.balanceOf(address(safe)) - 1_000e6;
@@ -191,6 +190,10 @@ contract ForcedSpendExtractionV3Test is V3Fixture {
         module.pokeHealth(address(safe));
         skip(GRACE + 1);
 
+        // Read just before the liquidation, after whatever the forced spend managed to lock.
+        uint256 collateralBeforeLiquidation = module.collateralOf(address(safe), address(soUSD));
+        assertGt(collateralBeforeLiquidation, 0, "setup: nothing to seize");
+
         vm.prank(attacker);
         liquidator.liquidate(address(safe), address(soUSD), 10_000e6, address(soUSD));
 
@@ -198,8 +201,8 @@ contract ForcedSpendExtractionV3Test is V3Fixture {
         assertGt(soUSD.balanceOf(treasury), treasurySoUsdBefore, "seized collateral did not reach the treasury");
         assertLt(
             module.collateralOf(address(safe), address(soUSD)),
-            safeCollateralBefore + 25_000e6,
-            "sanity: some collateral was seized"
+            collateralBeforeLiquidation,
+            "the liquidation seized nothing"
         );
     }
 
