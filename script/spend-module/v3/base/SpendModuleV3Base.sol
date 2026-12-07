@@ -80,6 +80,72 @@ abstract contract SpendModuleV3Base is Script {
     uint256 internal constant PARAMS_DELAY = 8 hours;
     uint8 internal constant EXPECTED_MAX_ESCROWED_TOKENS = 32;
 
+    // ========================================= STOCKS =========================================
+
+    /// @dev Stock tokens, their vault shares and the Coinbase feeds alike.
+    uint8 internal constant STOCK_DECIMALS = 8;
+
+    /**
+     * @dev One stock: its Solid vault share and the stock token itself (a node-implemented B20, code
+     *      `0xef`, like cbZEC). v3 lists BOTH, each spendable and collateral, in the deploy run itself,
+     *      while the deployer still holds the configuration role, so no 8h timelock wait. Addresses
+     *      from `deployments/addresses/Base/so<SYMBOL>.json` (soANT: PR #34), every one re-read on
+     *      chain on 2026-12-07: share symbol and 8 decimals, accountant base = stock, stock symbol and
+     *      8 decimals, and each stock's Coinbase feed live.
+     */
+    struct StockListing {
+        string symbol; // soAAPL
+        address share;
+        string stockSymbol; // AAPLc
+        address stock;
+    }
+
+    function _stocks() internal pure returns (StockListing[] memory s) {
+        s = new StockListing[](9);
+        s[0] = StockListing("soAAPL", 0xBfe0BF0097D9AB28928ecaCdA3e33366B36517cd, "AAPLc", 0xb200000000000000000000C2e324d24d7eEcd1fb);
+        s[1] = StockListing("soNVDA", 0x801FBB9b163271893a62dFB8568b94f4A067B9Cb, "NVDAc", 0xb20000000000000000000078ee7ce2fE4908108C);
+        s[2] = StockListing("soAMZN", 0xb18892DA9964D0AcB29BCfEFd4E79A63c71Ace3D, "AMZNc", 0xb200000000000000000000d9192b6B456483C2E8);
+        s[3] = StockListing("soMSFT", 0xf8aA640c64F9920A6609C680551670239233ba19, "MSFTc", 0xB200000000000000000000Ab99cFa739E253872B);
+        s[4] = StockListing("soMETA", 0x79df65b0Db55F044C1AA6d223E9759EF87830e1F, "METAc", 0xb2000000000000000000008bC8786B856E61707C);
+        s[5] = StockListing("soTSLA", 0xA684417Baad4ba0EFE9657081F972f278e8fefB5, "TSLAc", 0xb2000000000000000000001e800a7f5189430cD0);
+        s[6] = StockListing("soGOOGL", 0x0311d575c843A64c8114a665e75BB9b6b830c1b4, "GOOGLc", 0xb2000000000000000000002D0BA3164cc74f58B7);
+        s[7] = StockListing("soSPCX", 0x48B6ce342AA649f0fA5C15ee21b01B0dAd114d59, "SPCXc", 0xb2000000000000000000007b9fcbd005511aCBd5);
+        s[8] = StockListing("soANT", 0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d, "ANTc", 0xb20000000000000000000016e38FD364d271Ba28);
+    }
+
+    /**
+     * @dev The Nov 4 2026 stock risk tier (AAVE/SOL/cbZEC's), for the shares and the stock tokens
+     *      alike: spendable and collateral, LTV 50%, threshold 60%, bonus 7.5%, haircut 5%, module
+     *      band $2-$20k, 7-day staleness (the provider's 4-day feed bound is the one that binds the
+     *      stock price), no drifting ceiling. Not tender, no repay fee, not paused: the defaults.
+     */
+    function _stockConfig() internal pure returns (TokenConfig memory) {
+        return TokenConfig({
+            spendable: true,
+            collateral: true,
+            tokenDecimals: STOCK_DECIMALS,
+            haircutBps: 500,
+            liquidationBonusBps: 750,
+            ltv: 0.5e18,
+            liquidationThreshold: 0.6e18,
+            maxStalenessSeconds: 7 days,
+            minPriceUsd: 2e6,
+            maxPriceUsd: 20_000e6,
+            ceilingGrowthPerSec: 0,
+            ceilingAnchor: 0
+        });
+    }
+
+    /// @dev Every stock listing as a flat list: shares and stock tokens.
+    function _stockTokens() internal pure returns (address[] memory list) {
+        StockListing[] memory s = _stocks();
+        list = new address[](s.length * 2);
+        for (uint256 i = 0; i < s.length; ++i) {
+            list[2 * i] = s[i].share;
+            list[2 * i + 1] = s[i].stock;
+        }
+    }
+
     struct Deployment {
         address deployer;
         address ownerTimelock;
@@ -296,7 +362,10 @@ abstract contract SpendModuleV3Base is Script {
         require(m.maxEscrowedTokens() == EXPECTED_MAX_ESCROWED_TOKENS, "escrow bound is not the default");
 
         address[] memory tokens = d.v2.allowedTokens();
-        require(m.allowedTokensLength() == tokens.length, "token count differs from v2");
+        require(
+            m.allowedTokensLength() == tokens.length + _stockTokens().length,
+            "token count is not v2's tokens plus the stock listings"
+        );
         for (uint256 i = 0; i < tokens.length; ++i) {
             address t = tokens[i];
             require(
@@ -313,7 +382,9 @@ abstract contract SpendModuleV3Base is Script {
             if (!usable) _explainUnusablePrice(askOnChain, t);
         }
 
-        console.log("\n[verify] ownership, roles, wiring and v2 parity: OK");
+        _verifyStocks(askOnChain);
+
+        console.log("\n[verify] ownership, roles, wiring, v2 parity and stock listings: OK");
         if (d.v2.liquidationsPaused()) console.log("  NOTE: v2 has liquidations paused; v3 does not");
     }
 
@@ -344,6 +415,32 @@ abstract contract SpendModuleV3Base is Script {
         if (retired.settlementTreasury() != d.treasury) return;
         require(retired.isPaused(), "the retired Base core 0xD512 is unpaused: v3's shared treasury is exposed");
         require(retired.totalDebtUsd() == 0, "the retired Base core 0xD512 carries debt: v3's shared treasury is exposed");
+    }
+
+    /// @dev Each stock share and stock token: listed with exactly the Nov 4 config, nothing else set.
+    function _verifyStocks(address askOnChain) internal {
+        ISolidCashModuleV3 m = d.module;
+        bytes32 expected = keccak256(abi.encode(_stockConfig()));
+        address[] memory list = _stockTokens();
+        uint256 unpriced;
+        for (uint256 i = 0; i < list.length; ++i) {
+            address t = list[i];
+            require(keccak256(abi.encode(m.getTokenConfig(t))) == expected, "stock listing differs from the Nov 4 config");
+            require(!m.repayTender(t), "a stock listing is repay tender");
+            require(m.collateralRepayFeeBps(t) == 0, "a stock listing has a repay fee");
+            require(!m.tokenPaused(t), "a stock listing is paused");
+            (, bool usable,) = m.getPriceUsd(t);
+            if (!usable) {
+                bytes memory answer = _ethCall(askOnChain, abi.encodeWithSignature("getPriceUsd(address)", t));
+                (, bool onChain,) = abi.decode(answer, (uint256, bool, bool));
+                if (!onChain) ++unpriced;
+            }
+        }
+        console.log("  stock listings:", list.length);
+        if (unpriced != 0) {
+            console.log("  NOTE: stock listings with no usable price yet:", unpriced);
+            console.log("        expected until the owner Safe signs the stock feeds batch (AddStockFeedsBase)");
+        }
     }
 
     /**

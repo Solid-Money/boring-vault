@@ -35,7 +35,9 @@ import {ISolidCashModuleV2Config, SpendModuleV3Base} from "./SpendModuleV3Base.s
  *      core in the same run, written to v3, then read back and compared (`SpendModuleV3Base._verify`).
  *      One deliberate exception: **`maxGlobalDebtUsd` is v3's own share** (`V3_MAX_GLOBAL_DEBT_USD`).
  *      Each core caps only its own book and the treasury float backs both, so v2's cap must then be
- *      lowered by the same amount; the script prints that step. Stocks are listed later, by batch.
+ *      lowered by the same amount; the script prints that step. The nine stock vault shares and their
+ *      stock tokens are listed in the same run on the Nov 4 stock tier (`SpendModuleV3Base._stocks`);
+ *      their price feeds are a separate owner-Safe batch (`AddStockFeedsBase`).
  *
  *      **Ownership never sits with an EOA.** The core is initialised with `OWNER_TIMELOCK` (48h) as
  *      owner. The deployer configures through the 8h tier's own role (`PARAMS_ROLE`), held only for
@@ -77,12 +79,14 @@ contract DeploySpendModuleV3Base is SpendModuleV3Base {
         require(block.chainid == BASE_CHAIN_ID, "Base (8453) only");
         _resolve();
         _replayUnrunnableDecimals(d.v2.allowedTokens());
+        _replayUnrunnableDecimals(_stockTokens());
 
         vm.startBroadcast();
         _deployAuthority();
         _deployCore();
         _grantRoles();
         _copyConfigurationFromV2();
+        _listStocks();
         _deployLiquidatorLensAndRevoker();
         _handOver();
         vm.stopBroadcast();
@@ -133,6 +137,7 @@ contract DeploySpendModuleV3Base is SpendModuleV3Base {
             require(others[i] != d.deployer, "the deployer must hold no lasting role");
         }
         require(d.treasury != d.deployer, "settlement treasury must not be the deployer");
+        _requireStocksNotOnV2();
 
         console.log("\n=== SolidCashModuleV3 on Base ===");
         console.log("Deployer:            ", d.deployer);
@@ -276,6 +281,36 @@ contract DeploySpendModuleV3Base is SpendModuleV3Base {
         console.log("  tokens:", tokens.length);
     }
 
+    /**
+     * @dev Lists every stock share and stock token with the Nov 4 config, in the same run and under
+     *      the same temporary configuration role as the v2 copy, so neither waits out the 8h tier.
+     *      Listing needs no price. Each prices once the owner Safe signs the stock feeds batch, and
+     *      until then the module refuses to spend or lock it: unpriced is unusable, never mispriced.
+     */
+    function _listStocks() internal {
+        console.log("\n[4b/6] Stock shares and stock tokens");
+        ISolidCashModuleV3 m = d.module;
+        TokenConfig memory cfg = _stockConfig();
+        StockListing[] memory s = _stocks();
+        for (uint256 i = 0; i < s.length; ++i) {
+            m.allowToken(s[i].share, cfg);
+            m.allowToken(s[i].stock, cfg);
+            console.log(string.concat("  listed ", s[i].symbol, " and ", s[i].stockSymbol));
+        }
+        console.log("  stock listings:", s.length * 2);
+    }
+
+    /// @dev A stock already on v2 would be copied with v2's config and then listed again: refuse.
+    function _requireStocksNotOnV2() internal view {
+        address[] memory onV2 = d.v2.allowedTokens();
+        address[] memory stocks = _stockTokens();
+        for (uint256 i = 0; i < stocks.length; ++i) {
+            for (uint256 j = 0; j < onV2.length; ++j) {
+                require(stocks[i] != onV2[j], "a stock listing is already on v2: never list stocks on v2");
+            }
+        }
+    }
+
     function _deployLiquidatorLensAndRevoker() internal {
         d.liquidator = new SolidLiquidatorV3(d.ownerTimelock, address(d.authority), address(d.module), d.treasury);
         d.authority.setUserRole(address(d.liquidator), LIQUIDATOR_ROLE, true);
@@ -356,7 +391,8 @@ contract DeploySpendModuleV3Base is SpendModuleV3Base {
         console.log("  3. Fund the SolidLiquidatorV3 float from the treasury (only its operator can sweep it)");
         console.log("     v2's SolidLiquidator has an OPEN sweep: keep no standing float in it");
         console.log("  4. Grant a STANDBY spender key (48h timelock), so a revoked key costs no outage");
-        console.log("  5. List stocks: re-targeted batch through PARAMS_TIMELOCK (8h)");
+        console.log("  5. Stock feeds: the owner Safe signs AddStockFeedsBase's batch (no timelock)");
+        console.log("     until then the 18 stock listings have no price, so they cannot be spent or locked");
         console.log("  6. Backend: CASH_BASE_V3_* config; lens; pass tokens in lock order; COHORT_V3_INERT");
         console.log("  7. App: move batch registers on v3, THEN deregisters from v2 (after v2 escrow is withdrawn)");
         console.log("\n=== standing rule (shared treasury) ===");
