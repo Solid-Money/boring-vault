@@ -59,16 +59,16 @@ abstract contract SpendModuleV3Base is Script {
     /**
      * @dev Production pins. The treasury becomes an IMMUTABLE of every half, and the predecessor is
      *      what v3 reads for legacy detection, holds, replay and migration, so neither may come from
-     *      a mistyped environment variable: `deployments/addresses/Base/SpendModuleV2.json` still
-     *      records a dead Sep 22 core (`0xD512…E822`). Values read live 2026-11-30 / 2026-12-01; the
-     *      core is prod helm's `CASH_BASE_MODULE_ADDRESS`.
+     *      a mistyped environment variable: until Dec 7 2026, `deployments/addresses/Base/SpendModuleV2.json`
+     *      recorded the dead Sep 22 core (`0xD512…E822`; it is kept in `SpendModuleV2.pre-2026-10-09.json`).
+     *      Values read live 2026-11-30 / 2026-12-01; the core is prod helm's `CASH_BASE_MODULE_ADDRESS`.
      */
     address internal constant BASE_V2_CORE = 0x47A5e832E1178726dd13AdD762774A704878AD98;
     address internal constant BASE_TREASURY = 0x6c404c244e1aD2E1CE525492EbBd4a9C12E458aa;
     address internal constant BASE_PRICE_PROVIDER = 0x57b99807DFF5894be367889B98D82017DA9a441a;
 
     /**
-     * @dev The retired Sep 22 Base core (`deployments/addresses/Base/SpendModuleV2.json`). It settles to
+     * @dev The retired Sep 22 Base core (`deployments/addresses/Base/SpendModuleV2.pre-2026-10-09.json`). It settles to
      *      the same treasury and trusts that treasury's balance as proof of payment, as v2 does, but
      *      v3's cross-core guard only asks `predecessor` whether it is mid-call. It stays harmless
      *      only while it is paused (no `spend`) and owes nothing (its `repayFromSafe` stops at
@@ -304,7 +304,10 @@ abstract contract SpendModuleV3Base is Script {
                 "token config differs from v2"
             );
             require(m.repayTender(t) == d.v2.repayTender(t), "tender differs from v2");
-            require(m.collateralRepayFeeBps(t) == d.v2.collateralRepayFeeBps(t), "repay fee differs from v2");
+            require(
+                m.collateralRepayFeeBps(t) == _copyableRepayFee(d.v2.collateralRepayFeeBps(t), d.v2.getTokenConfig(t).liquidationBonusBps),
+                "repay fee differs from v2"
+            );
             require(m.tokenPaused(t) == d.v2.tokenPaused(t), "token pause differs from v2");
             (, bool usable,) = m.getPriceUsd(t);
             if (!usable) _explainUnusablePrice(askOnChain, t);
@@ -341,6 +344,19 @@ abstract contract SpendModuleV3Base is Script {
         if (retired.settlementTreasury() != d.treasury) return;
         require(retired.isPaused(), "the retired Base core 0xD512 is unpaused: v3's shared treasury is exposed");
         require(retired.totalDebtUsd() == 0, "the retired Base core 0xD512 carries debt: v3's shared treasury is exposed");
+    }
+
+    /**
+     * @dev The repay fee v3 can hold for a token whose v2 fee is `fee` and whose bonus is `bonus`.
+     *      v3's `setCollateralRepayFee` requires `fee < bonus`, but a v2 token can sit at `fee >= bonus`
+     *      (the bonus can be lowered after the fee is set; v2 then charges the bonus). Copying that
+     *      as is would revert mid-deploy, before the role handover. The copy is the largest fee v3
+     *      accepts, one basis point below the bonus, or zero when the bonus is zero: never more than
+     *      what v2 charges. Every live Base v2 fee was 0 on Dec 7 2026, so this is a guard, not a change.
+     */
+    function _copyableRepayFee(uint16 fee, uint16 bonus) internal pure returns (uint16) {
+        if (fee < bonus) return fee;
+        return bonus == 0 ? 0 : bonus - 1;
     }
 
     // ========================================= CHAIN READS =========================================

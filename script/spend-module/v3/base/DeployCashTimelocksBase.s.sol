@@ -24,8 +24,11 @@ import {TimelockController} from "@openzeppelin/contracts/governance/TimelockCon
  *      refuses a guardian that holds the canceller role. Give the council the highest threshold of
  *      the four Safes: it is the one that can veto.
  *
- *      The deployer is the temporary admin only long enough to add the council as canceller, then
- *      renounces in the same broadcast; the script asserts it holds no role at the end.
+ *      **No admin window.** Both timelocks are created by `CashTimelockBootstrap` in its constructor,
+ *      which is their temporary admin only inside that one transaction: it adds the council as
+ *      canceller and renounces before the transaction ends. So the deployer never holds a role, and
+ *      no run interrupted half way can leave an address able to rewrite proposers, executors or
+ *      cancellers. The script asserts afterwards that neither the deployer nor the bootstrap holds one.
  *
  *        forge script script/spend-module/v3/base/DeployCashTimelocksBase.s.sol --rpc-url base --slow -vvv
  *
@@ -52,27 +55,24 @@ contract DeployCashTimelocksBase is Script {
         require(paramsDelay >= 8 hours && paramsDelay < upgradeDelay, "params delay must be 8h..upgrade delay");
 
         vm.startBroadcast();
-        TimelockController upgrade = _deploy(upgradeDelay, upgradeSafe, councilSafe);
-        TimelockController params = _deploy(paramsDelay, paramsSafe, councilSafe);
+        CashTimelockBootstrap bootstrap =
+            new CashTimelockBootstrap(upgradeDelay, upgradeSafe, paramsDelay, paramsSafe, councilSafe);
         vm.stopBroadcast();
 
-        _verify(upgrade, upgradeDelay, upgradeSafe, councilSafe);
-        _verify(params, paramsDelay, paramsSafe, councilSafe);
+        TimelockController upgrade = bootstrap.upgrade();
+        TimelockController params = bootstrap.params();
+        _verify(upgrade, upgradeDelay, upgradeSafe, councilSafe, address(bootstrap));
+        _verify(params, paramsDelay, paramsSafe, councilSafe, address(bootstrap));
 
         console.log("OWNER_TIMELOCK  (48h):", address(upgrade));
         console.log("PARAMS_TIMELOCK (8h): ", address(params));
         console.log("The module's GUARDIAN must be none of these Safes and not", councilSafe);
     }
 
-    function _deploy(uint256 delay, address safe, address councilSafe) private returns (TimelockController t) {
-        address[] memory members = new address[](1);
-        members[0] = safe;
-        t = new TimelockController(delay, members, members, msg.sender);
-        t.grantRole(t.CANCELLER_ROLE(), councilSafe);
-        t.renounceRole(t.DEFAULT_ADMIN_ROLE(), msg.sender);
-    }
-
-    function _verify(TimelockController t, uint256 delay, address safe, address councilSafe) private view {
+    function _verify(TimelockController t, uint256 delay, address safe, address councilSafe, address bootstrap)
+        private
+        view
+    {
         require(t.getMinDelay() == delay, "delay");
         require(t.hasRole(t.PROPOSER_ROLE(), safe), "proposer");
         require(t.hasRole(t.EXECUTOR_ROLE(), safe), "executor");
@@ -82,5 +82,34 @@ contract DeployCashTimelocksBase is Script {
         require(!t.hasRole(t.PROPOSER_ROLE(), msg.sender), "deployer can propose");
         require(!t.hasRole(t.CANCELLER_ROLE(), msg.sender), "deployer can cancel");
         require(!t.hasRole(t.EXECUTOR_ROLE(), address(0)), "open executor");
+        require(!t.hasRole(t.DEFAULT_ADMIN_ROLE(), bootstrap), "bootstrap kept admin");
+        require(!t.hasRole(t.PROPOSER_ROLE(), bootstrap), "bootstrap can propose");
+        require(!t.hasRole(t.CANCELLER_ROLE(), bootstrap), "bootstrap can cancel");
+    }
+}
+
+/**
+ * @notice Creates both cash timelocks and finishes their setup inside its own constructor, so their
+ *         temporary admin never outlives the one transaction that deploys it.
+ * @dev Holds nothing and has no functions besides the two getters. Each timelock gets its tier's Safe
+ *      as proposer and executor (OpenZeppelin also makes a proposer a canceller), the council as an
+ *      extra canceller, and itself as admin (`DEFAULT_ADMIN_ROLE` on its own address, granted by the
+ *      constructor). This contract's own admin role is renounced before the constructor returns.
+ */
+contract CashTimelockBootstrap {
+    TimelockController public immutable upgrade;
+    TimelockController public immutable params;
+
+    constructor(uint256 upgradeDelay, address upgradeSafe, uint256 paramsDelay, address paramsSafe, address councilSafe) {
+        upgrade = _deploy(upgradeDelay, upgradeSafe, councilSafe);
+        params = _deploy(paramsDelay, paramsSafe, councilSafe);
+    }
+
+    function _deploy(uint256 delay, address safe, address councilSafe) private returns (TimelockController t) {
+        address[] memory members = new address[](1);
+        members[0] = safe;
+        t = new TimelockController(delay, members, members, address(this));
+        t.grantRole(t.CANCELLER_ROLE(), councilSafe);
+        t.renounceRole(t.DEFAULT_ADMIN_ROLE(), address(this));
     }
 }

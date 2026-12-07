@@ -16,7 +16,7 @@ import {ISolidCashModuleV3} from "src/spend-module/v3/interfaces/ISolidCashModul
 import {SolidSpendLensV3} from "src/spend-module/v3/SolidSpendLensV3.sol";
 import {SolidRoleRevoker} from "src/spend-module/v3/SolidRoleRevoker.sol";
 import {SolidLiquidatorV3} from "src/spend-module/v3/SolidLiquidatorV3.sol";
-import {Params} from "src/spend-module/v2/SolidCashTypes.sol";
+import {Params, TokenConfig} from "src/spend-module/v2/SolidCashTypes.sol";
 
 import {ISolidCashModuleV2Config, SpendModuleV3Base} from "./SpendModuleV3Base.sol";
 
@@ -263,10 +263,13 @@ contract DeploySpendModuleV3Base is SpendModuleV3Base {
         address[] memory tokens = d.v2.allowedTokens();
         for (uint256 i = 0; i < tokens.length; ++i) {
             address token = tokens[i];
-            m.allowToken(token, d.v2.getTokenConfig(token));
+            TokenConfig memory cfg = d.v2.getTokenConfig(token);
+            m.allowToken(token, cfg);
             if (d.v2.repayTender(token)) m.setRepayTender(token, true);
-            uint16 fee = d.v2.collateralRepayFeeBps(token);
+            uint16 v2Fee = d.v2.collateralRepayFeeBps(token);
+            uint16 fee = _copyableRepayFee(v2Fee, cfg.liquidationBonusBps);
             if (fee != 0) m.setCollateralRepayFee(token, fee);
+            if (fee != v2Fee) console.log("  repay fee lowered to sit below the bonus (v2, v3 bps):", v2Fee, fee);
             if (d.v2.tokenPaused(token)) m.setTokenPaused(token, true);
             console.log("  listed", token);
         }
