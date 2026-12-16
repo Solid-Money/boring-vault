@@ -62,6 +62,10 @@ abstract contract SoFuseBaseConfig {
     uint16 internal constant PERFORMANCE_FEE = 1000;
 
     // ── Actors: the same keys hold these roles on the Fuse soFUSE authority ─
+    // Both are backend EOAs, granted as on Fuse soFUSE: an accepted risk, not an oversight. The
+    // strategist can run only the calls in the manage root the Safe sets. The rate updater is held to
+    // the accountant's band (an update outside 99-101% pauses the accountant) and its 1000 s delay,
+    // but in-band updates compound, so a stolen key can still move the rate about 1% per 1000 s.
     address internal constant STRATEGIST = 0x6f3334EC6355eD6f70100Cd1Cd6736505cd0F9b5; // STRATEGIST (7)
     address internal constant RATE_UPDATER = 0xBE7cDa9d1F046e90A898d01F686f4176b0d8b33F; // UPDATE_EXCHANGE_RATE (11)
 

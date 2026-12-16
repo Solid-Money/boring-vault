@@ -68,6 +68,7 @@ contract DeploySoFuseBase is Script, SoFuseBaseConfig {
 
         // 4. Pathway. Config first, so no message ever runs on LayerZeroDefaults (a dead DVN).
         ILayerZeroEndpointConfig endpoint = ILayerZeroEndpointConfig(LZ_ENDPOINT);
+        _requireLibraries(endpoint, address(d.teller));
         SetConfigParam[] memory send = new SetConfigParam[](2);
         send[0] = _uln(FUSE_EID, CONF_BASE_TO_FUSE, BASE_DVN_LZ_LABS, BASE_DVN_NETHERMIND);
         send[1] = _executor(FUSE_EID, BASE_EXECUTOR);
@@ -82,6 +83,14 @@ contract DeploySoFuseBase is Script, SoFuseBaseConfig {
         vm.stopBroadcast();
 
         _record(record, startRate, d);
+    }
+
+    /// @dev setConfig accepts any registered library, so config written to a library the teller does
+    ///      not use would silently leave the pathway on LayerZero's defaults.
+    function _requireLibraries(ILayerZeroEndpointConfig endpoint, address teller) internal view {
+        require(endpoint.getSendLibrary(teller, FUSE_EID) == BASE_SEND_LIB, "Unexpected Base send library");
+        (address receiveLib,) = endpoint.getReceiveLibrary(teller, FUSE_EID);
+        require(receiveLib == BASE_RECEIVE_LIB, "Unexpected Base receive library");
     }
 
     function _deploy(uint256 startRate) internal returns (Deployed memory d) {
@@ -131,6 +140,7 @@ contract DeploySoFuseBase is Script, SoFuseBaseConfig {
         a.setUserRole(address(d.manager), MANAGER_ROLE, true);
         a.setUserRole(teller, MINTER_ROLE, true);
         a.setUserRole(teller, BURNER_ROLE, true);
+        // Backend EOAs, as on Fuse: an accepted risk, see SoFuseBaseConfig.
         a.setUserRole(STRATEGIST, STRATEGIST_ROLE, true);
         a.setUserRole(RATE_UPDATER, UPDATE_EXCHANGE_RATE_ROLE, true);
 

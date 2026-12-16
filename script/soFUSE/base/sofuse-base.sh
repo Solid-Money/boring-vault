@@ -7,10 +7,16 @@
 #   bash script/soFUSE/base/sofuse-base.sh handover [--broadcast]       Base delegate + ownership -> Base Safe
 #   bash script/soFUSE/base/sofuse-base.sh batches                      the three Safe batches (needs the roots)
 #   bash script/soFUSE/base/sofuse-base.sh check                        read-only checks on both chains
+#   bash script/soFUSE/base/sofuse-base.sh ready                        check, plus the gate for the Base batch
+#
+# check and ready exit non-zero when any check fails. check accepts state the batches have yet to set
+# (deployer still owner, Fuse unpeered); ready does not, and also wants the Base rate within
+# SOFUSE_RATE_TOLERANCE_BPS (default 2) of the Fuse rate.
 #
 # Without --broadcast every step is a simulation against live state. Order:
 #   predict -> backend decoder address + roots -> decoder fuse/base -> deploy -> check -> handover
-#   -> batches -> Safes execute (0x0370, then 0xBA30, then 0x5Eb1) -> check
+#   -> batches -> Safes execute 0x0370, then 0xBA30 -> backend updates the Base rate -> ready
+#   -> Safe 0x5Eb1 executes the Base batch right after -> check
 #
 # `batches` needs the strategist roots the backend builds (solid-backend `scripts/sofuse-base-roots.ts`):
 #   SOFUSE_FUSE_ROOT=0x... SOFUSE_BASE_ROOT=0x... bash script/soFUSE/base/sofuse-base.sh batches
@@ -48,7 +54,13 @@ FUSE_DVN_A=0x795F8325aF292Ff6E58249361d1954893BE15Aff
 FUSE_DVN_B=0x809CDE2AfcF8627312E87a6a7bbFFaB3F8F347c7
 BASE_SEND_LIB=0xB5320B0B3a13cC860893E2Bd79FCd7e13484Dda2
 BASE_RECEIVE_LIB=0xc70AB6f32772f59fBfc23889Caf4Ba3376C84bAf
+BASE_EXECUTOR=0x2CCA08ae69E0C44b18a57Ab2A87644234dAebaE4
+BASE_DVN_A=0x9e059a54699a285714207b43B055483E78FAac25
+BASE_DVN_B=0xcd37CA043f8479064e10635020c65FfC005d36f6
+FUSE_EID=30138
 SOLVER_SAFE=0xE33934Cc9C0cdDBc54d0d4B77FEDC3167E800E06
+RATE_UPDATER=0xBE7cDa9d1F046e90A898d01F686f4176b0d8b33F
+DEPLOYER=0x3B694d634981Ace4B64a27c48bffe19f1447779B
 
 die() { echo "STOPPED: $*" >&2; exit 1; }
 rec() { python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$RECORD" "$1"; }
@@ -164,46 +176,102 @@ case "${1:-}" in
         "authority.setPublicCapability(teller,deposit,true)"
     ;;
 
-  check)
+  check|ready)
+    MODE=$1
     AUTH=$(rec RolesAuthority); VAULT=$(rec BoringVault); ACC=$(rec Accountant); TELLER=$(rec LayerZeroTeller)
     MGR=$(rec Manager); QUEUE=$(rec BoringQueue); SOLVER=$(rec BoringSolver)
     B=$BASE_RPC_URL; F=$FUSE_RPC_URL
-    c() { cast call -r "$@" 2>/dev/null; }
-    ULN='(uint64,uint8,uint8,uint8,address[],address[])'
-    uln() { cast abi-decode --input "x($ULN)" "$(c "$1" $EP 'getConfig(address,address,uint32,uint32)(bytes)' "$2" "$3" "$4" 2)" | tr '\n' ' '; }
-    exe() { cast abi-decode --input 'x((uint32,address))' "$(c "$1" $EP 'getConfig(address,address,uint32,uint32)(bytes)' "$2" "$3" "$4" 1)" | tr '\n' ' '; }
+    TOL=${SOFUSE_RATE_TOLERANCE_BPS:-2}
+    # Failures go to a file, so helpers called inside $(...) can record them.
+    FAILS=$(mktemp); trap 'rm -f "$FAILS"' EXIT
+    fail() { echo "$*" >> "$FAILS"; }
+    # One line per result, without cast's "[1e18]" annotations. An error or an empty result is a failure.
+    c() {
+      local out
+      out=$(cast call -r "$@" 2>/dev/null | sed 's/ \[[^]]*\]$//' | paste -sd' ' -) || out=""
+      [ -n "$out" ] || { fail "no result: cast call $*"; out=EMPTY; }
+      echo "$out"
+    }
+    # is <got> <want> [label]: label (default ok) when equal, else WRONG and a failure.
+    is() { if same "$1" "$2"; then echo "${3:-ok}"; else fail "$1, want $2"; echo "$1 WRONG (want $2)"; fi; }
+    # later <got> <want> <what sets it>: ok when equal; otherwise pending under check, a failure under ready.
+    later() {
+      if same "$1" "$2"; then echo ok
+      elif [ "$MODE" = ready ]; then fail "$1, want $2 ($3)"; echo "$1 NOT READY (want $2 after $3)"
+      else echo "$1 (pending: $3)"; fi
+    }
+    # owned <got>: the Base Safe; the deployer only under check (handover pending).
+    owned() {
+      if same "$1" $BASE_SAFE; then echo "$1 (Base Safe)"
+      elif [ "$MODE" = check ] && same "$1" $DEPLOYER; then echo "$1 (deployer: handover pending)"
+      else fail "$1, want the Base Safe"; echo "$1 WRONG (want the Base Safe)"; fi
+    }
+    hascode() { local code; code=$(cast code -r "$1" "$2" 2>/dev/null) || code=""; [ -n "$code" ] && [ "$code" != "0x" ]; }
+    cfg() { c "$1" $EP 'getConfig(address,address,uint32,uint32)(bytes)' "$2" "$3" "$4" "$5"; }
+    # Decoded, so got and want compare and print as readable tuples.
+    ulnd() { cast abi-decode --input 'x((uint64,uint8,uint8,uint8,address[],address[]))' "$1" 2>/dev/null || echo "$1"; }
+    exed() { cast abi-decode --input 'x((uint32,address))' "$1" 2>/dev/null || echo "$1"; }
+    peer() { echo "0x000000000000000000000000${1#0x}"; }
     role() { c $B $AUTH 'doesUserHaveRole(address,uint8)(bool)' "$1" "$2"; }
     can() { c $B $AUTH 'canCall(address,address,bytes4)(bool)' "$1" "$2" "$3"; }
     pub() { c $B $AUTH 'isCapabilityPublic(address,bytes4)(bool)' "$1" "$2"; }
 
     echo "=== Base ($RECORD)"
-    for x in VAULT ACC TELLER MGR QUEUE SOLVER; do a=${!x}; echo "$x $a authority $(same "$(c $B $a 'authority()(address)')" "$AUTH" && echo ok || echo WRONG)"; done
-    for x in AUTH VAULT ACC TELLER MGR QUEUE SOLVER; do a=${!x}; o=$(c $B $a 'owner()(address)'); echo "$x owner $o $(same "$o" $BASE_SAFE && echo '(Base Safe)' || echo '(deployer: handover pending)')"; done
-    echo "vault: $(c $B $VAULT 'name()(string)') $(c $B $VAULT 'symbol()(string)') $(c $B $VAULT 'decimals()(uint8)') dec, supply $(c $B $VAULT 'totalSupply()(uint256)'), hook $(same "$(c $B $VAULT 'hook()(address)')" "$TELLER" && echo teller || echo WRONG)"
-    echo "accountant: rate $(c $B $ACC 'getRate()(uint256)') (Fuse $(c $F $FUSE_ACCOUNTANT 'getRate()(uint256)')), base $(same "$(c $B $ACC 'base()(address)')" $BASE_FUSE && echo 'Base FUSE' || echo WRONG)"
-    echo "teller enter $(can $TELLER $VAULT 0x39d6ba32) exit $(can $TELLER $VAULT 0x18457e61); manager manage $(can $MGR $VAULT 0xf6e715d0)"
-    echo "strategist STRATEGIST $(role $STRATEGIST 7) manage $(can $STRATEGIST $MGR 0x244b0f6a); root $(c $B $MGR 'manageRoot(address)(bytes32)' $STRATEGIST)"
-    echo "rate updater updateExchangeRate $(can 0xBE7cDa9d1F046e90A898d01F686f4176b0d8b33F $ACC 0x3458113d)"
-    echo "public: bridge $(pub $TELLER 0x05921740) request $(pub $QUEUE 0x6bb3b476) cancelById $(pub $QUEUE 0x08bf866e) deposit $(pub $TELLER 0x0efe6a8b)"
-    echo "deployer can enter vault $(can 0x3B694d634981Ace4B64a27c48bffe19f1447779B $VAULT 0x39d6ba32) (want false)"
-    echo "FUSE asset $(c $B $TELLER 'assetData(address)(bool,bool,uint16)' $BASE_FUSE | tr '\n' ' ')(want true true 0 once the Base batch runs); ETH $(c $B $TELLER 'assetData(address)(bool,bool,uint16)' 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE | tr '\n' ' ')(want false)"
-    echo "queue FUSE $(c $B $QUEUE 'withdrawAssets(address)(bool,uint24,uint24,uint16,uint16,uint96)' $BASE_FUSE | tr '\n' ' ')"
-    echo "solver -> queue.solve $(can $SOLVER $QUEUE 0x412638dc) teller.bulkWithdraw $(can $SOLVER $TELLER 0x3e64ce99); queue -> solver.boringSolve $(can $QUEUE $SOLVER 0x67aa0416)"
-    echo "solver Safe $SOLVER_SAFE -> boringRedeemSolve $(can $SOLVER_SAFE $SOLVER 0x5ff8a71f) cancelUserWithdraws $(can $SOLVER_SAFE $QUEUE 0x9fff7e2a)"
-    echo "teller delegate $(c $B $EP 'delegates(address)(address)' $TELLER), shareLockPeriod $(c $B $TELLER 'shareLockPeriod()(uint64)')"
-    echo "teller -> Fuse: chain $(c $B $TELLER 'idToChains(uint32)(bool,bool,uint128)' 30138 | tr '\n' ' ')peer $(c $B $TELLER 'peers(uint32)(bytes32)' 30138)"
-    echo "   send $(uln $B $TELLER $BASE_SEND_LIB 30138) exec $(exe $B $TELLER $BASE_SEND_LIB 30138)"
-    echo "   recv $(uln $B $TELLER $BASE_RECEIVE_LIB 30138)"
+    for x in AUTH VAULT ACC TELLER MGR QUEUE SOLVER; do
+      a=${!x}
+      if ! hascode $B "$a"; then fail "no code at $x $a"; echo "$x $a NO CODE"; continue; fi
+      line="$x $a owner $(owned "$(c $B "$a" 'owner()(address)')")"
+      [ "$x" = AUTH ] || line="$line, authority $(is "$(c $B "$a" 'authority()(address)')" "$AUTH")"
+      echo "$line"
+    done
+    echo "vault: name $(is "$(c $B $VAULT 'name()(string)')" '"Solid Fuse"') symbol $(is "$(c $B $VAULT 'symbol()(string)')" '"soFUSE"') decimals $(is "$(c $B $VAULT 'decimals()(uint8)')" 18) hook $(is "$(c $B $VAULT 'hook()(address)')" "$TELLER" teller), supply $(c $B $VAULT 'totalSupply()(uint256)')"
+    echo "accountant: base $(is "$(c $B $ACC 'base()(address)')" $BASE_FUSE 'Base FUSE')"
+    echo "teller enter $(is "$(can $TELLER $VAULT 0x39d6ba32)" true) exit $(is "$(can $TELLER $VAULT 0x18457e61)" true); manager manage $(is "$(can $MGR $VAULT 0xf6e715d0)" true)"
+    echo "strategist role $(is "$(role $STRATEGIST 7)" true) manage $(is "$(can $STRATEGIST $MGR 0x244b0f6a)" true); root $(c $B $MGR 'manageRoot(address)(bytes32)' $STRATEGIST) (set by the Base batch)"
+    echo "rate updater updateExchangeRate $(is "$(can $RATE_UPDATER $ACC 0x3458113d)" true)"
+    echo "public: bridge $(is "$(pub $TELLER 0x05921740)" true) request $(is "$(pub $QUEUE 0x6bb3b476)" true) cancelById $(is "$(pub $QUEUE 0x08bf866e)" true); deposit $(pub $TELLER 0x0efe6a8b) (true once the Base batch runs)"
+    echo "deployer can enter vault $(is "$(can $DEPLOYER $VAULT 0x39d6ba32)" false)"
+    echo "FUSE asset $(c $B $TELLER 'assetData(address)(bool,bool,uint16)' $BASE_FUSE) (true true 0 once the Base batch runs); ETH asset $(is "$(c $B $TELLER 'assetData(address)(bool,bool,uint16)' 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE)" 'false false 0')"
+    echo "queue FUSE $(is "$(c $B $QUEUE 'withdrawAssets(address)(bool,uint24,uint24,uint16,uint16,uint96)' $BASE_FUSE)" 'true 1 200000 1 100 0')"
+    echo "solver -> queue.solve $(is "$(can $SOLVER $QUEUE 0x412638dc)" true) teller.bulkWithdraw $(is "$(can $SOLVER $TELLER 0x3e64ce99)" true); queue -> solver.boringSolve $(is "$(can $QUEUE $SOLVER 0x67aa0416)" true)"
+    echo "solver Safe $SOLVER_SAFE -> boringRedeemSolve $(is "$(can $SOLVER_SAFE $SOLVER 0x5ff8a71f)" true) cancelUserWithdraws $(is "$(can $SOLVER_SAFE $QUEUE 0x9fff7e2a)" true)"
+    echo "teller delegate $(owned "$(c $B $EP 'delegates(address)(address)' $TELLER)"), shareLockPeriod $(c $B $TELLER 'shareLockPeriod()(uint64)')"
+    echo "teller -> Fuse: chain $(is "$(c $B $TELLER 'idToChains(uint32)(bool,bool,uint128)' $FUSE_EID)" 'true true 300000') peer $(is "$(c $B $TELLER 'peers(uint32)(bytes32)' $FUSE_EID)" "$(peer $FUSE_TELLER)" 'Fuse teller')"
+    # The config only binds if these are the libraries the teller actually uses.
+    echo "   libraries in use: send $(is "$(c $B $EP 'getSendLibrary(address,uint32)(address)' $TELLER $FUSE_EID)" $BASE_SEND_LIB) receive $(is "$(c $B $EP 'getReceiveLibrary(address,uint32)(address,bool)' $TELLER $FUSE_EID | awk '{print $1}')" $BASE_RECEIVE_LIB)"
+    echo "   send ULN $(is "$(ulnd "$(cfg $B $TELLER $BASE_SEND_LIB $FUSE_EID 2)")" "$(ulnd "$(uln_config 10 $BASE_DVN_A $BASE_DVN_B)")") executor $(is "$(exed "$(cfg $B $TELLER $BASE_SEND_LIB $FUSE_EID 1)")" "$(exed "$(executor_config $BASE_EXECUTOR)")") receive ULN $(is "$(ulnd "$(cfg $B $TELLER $BASE_RECEIVE_LIB $FUSE_EID 2)")" "$(ulnd "$(uln_config 5 $BASE_DVN_A $BASE_DVN_B)")")"
     echo "vault FUSE $(c $B $BASE_FUSE 'balanceOf(address)(uint256)' $VAULT) ETH $(cast balance -r $B $VAULT)"
 
     echo "=== Fuse soFUSE teller $FUSE_TELLER"
-    echo "-> Base: chain $(c $F $FUSE_TELLER 'idToChains(uint32)(bool,bool,uint128)' $BASE_EID | tr '\n' ' ')peer $(c $F $FUSE_TELLER 'peers(uint32)(bytes32)' $BASE_EID) (want the Base teller once 0xBA30 runs)"
-    echo "   send $(uln $F $FUSE_TELLER $FUSE_SEND_LIB $BASE_EID) exec $(exe $F $FUSE_TELLER $FUSE_SEND_LIB $BASE_EID)"
-    echo "   recv $(uln $F $FUSE_TELLER $FUSE_RECEIVE_LIB $BASE_EID)"
-    echo "   delegate $(c $F $EP 'delegates(address)(address)' $FUSE_TELLER) bridge public $(c $F $FUSE_AUTHORITY 'isCapabilityPublic(address,bytes4)(bool)' $FUSE_TELLER 0x05921740)"
+    echo "-> Base: chain $(later "$(c $F $FUSE_TELLER 'idToChains(uint32)(bool,bool,uint128)' $BASE_EID)" "true true $GAS_LIMIT" 0xBA30) peer $(later "$(c $F $FUSE_TELLER 'peers(uint32)(bytes32)' $BASE_EID)" "$(peer "$TELLER")" 0xBA30)"
+    echo "   libraries in use: send $(is "$(c $F $EP 'getSendLibrary(address,uint32)(address)' $FUSE_TELLER $BASE_EID)" $FUSE_SEND_LIB) receive $(is "$(c $F $EP 'getReceiveLibrary(address,uint32)(address,bool)' $FUSE_TELLER $BASE_EID | awk '{print $1}')" $FUSE_RECEIVE_LIB)"
+    echo "   send ULN $(later "$(ulnd "$(cfg $F $FUSE_TELLER $FUSE_SEND_LIB $BASE_EID 2)")" "$(ulnd "$(uln_config 5 $FUSE_DVN_A $FUSE_DVN_B)")" 0x0370) executor $(later "$(exed "$(cfg $F $FUSE_TELLER $FUSE_SEND_LIB $BASE_EID 1)")" "$(exed "$(executor_config $FUSE_EXECUTOR)")" 0x0370) receive ULN $(later "$(ulnd "$(cfg $F $FUSE_TELLER $FUSE_RECEIVE_LIB $BASE_EID 2)")" "$(ulnd "$(uln_config 10 $FUSE_DVN_A $FUSE_DVN_B)")" 0x0370)"
+    echo "   delegate $(is "$(c $F $EP 'delegates(address)(address)' $FUSE_TELLER)" $FUSE_DELEGATE_SAFE) bridge public $(later "$(c $F $FUSE_AUTHORITY 'isCapabilityPublic(address,bytes4)(bool)' $FUSE_TELLER 0x05921740)" true 0xBA30)"
     echo "   strategist root $(c $F $FUSE_MANAGER 'manageRoot(address)(bytes32)' $STRATEGIST)"
+
+    # Base deposits mint at the Base rate and the shares redeem on Fuse at the Fuse rate, so the two
+    # must agree when deposits open. getRateSafe also reverts while the Base accountant is paused.
+    BR=$(c $B $ACC 'getRateSafe()(uint256)'); FR=$(c $F $FUSE_ACCOUNTANT 'getRateSafe()(uint256)')
+    GAP=$(python3 -I -c 'import sys
+try: b, f = int(sys.argv[1]), int(sys.argv[2]); print(abs(b - f) * 10000 / f)
+except ValueError: print("")' "$BR" "$FR")
+    if [ -z "$GAP" ]; then
+      fail "no rate to compare"; RATE="rate unreadable"
+    elif python3 -I -c 'import sys; sys.exit(float(sys.argv[1]) > float(sys.argv[2]))' "$GAP" "$TOL"; then
+      RATE="ok"
+    elif [ "$MODE" = ready ]; then
+      fail "Base rate is ${GAP} bps from Fuse"; RATE="NOT READY (the backend must update the Base rate)"
+    else
+      RATE="(outside ${TOL} bps: update the Base rate before the Base batch)"
+    fi
+    echo "=== rates: Base $BR, Fuse $FR, gap $GAP bps $RATE"
+
+    N=$(wc -l < "$FAILS" | tr -d ' ')
+    if [ "$N" -ne 0 ]; then echo; echo "$MODE FAILED: $N check(s)"; cat "$FAILS"; exit 1; fi
+    echo; echo "$MODE passed"
+    [ "$MODE" = check ] || echo "Ready for the Base Safe batch: execute it now, before the rates drift apart."
     ;;
 
   *)
-    sed -n '2,20p' "$0"; exit 1 ;;
+    sed -n '2,25p' "$0"; exit 1 ;;
 esac
