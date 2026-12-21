@@ -1,0 +1,19 @@
+{
+  "version": "1.0",
+  "chainId": "122",
+  "createdAt": 1797834456341,
+  "meta": {
+    "name": "soFUSE Fuse: restore the pre-launch strategist root (closes the v1 decoder hole)",
+    "description": "1 call(s) from 0xBA308f2919aa20fbD58fc7406451077fe32F1F29: manager.setManageRoot(strategist,0x22f5bcf373f880c38d426237baeae6a9272c741464ea1c0e378294970dbb56d2)",
+    "txBuilderVersion": "1.16.5"
+  },
+  "transactions": [
+    {
+      "to": "0xde292D873bacb930c1C626E23D6A8f379f7eFDb4",
+      "value": "0",
+      "data": "0x21801a990000000000000000000000006f3334ec6355ed6f70100cd1cd6736505cd0f9b522f5bcf373f880c38d426237baeae6a9272c741464ea1c0e378294970dbb56d2",
+      "contractMethod": null,
+      "contractInputsValues": null
+    }
+  ]
+}
