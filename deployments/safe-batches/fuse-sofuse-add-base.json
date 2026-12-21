@@ -1,10 +1,10 @@
 {
   "version": "1.0",
   "chainId": "122",
-  "createdAt": 1797833387467,
+  "createdAt": 1797360340582,
   "meta": {
     "name": "soFUSE Fuse: peer Base, public bridge, new strategist root",
-    "description": "3 call(s) from 0xBA308f2919aa20fbD58fc7406451077fe32F1F29: teller.addChain(30184,true,true,0x8DF1F39cf82525969689c5da0Ea8E9CB36e93238,300000); authority.setPublicCapability(teller,bridge,true); manager.setManageRoot(strategist,0xc33e88e650f1c22b7eddf6332ebc33c469a5a7b7171277ee5c857518b82f7d4c)",
+    "description": "3 call(s) from 0xBA308f2919aa20fbD58fc7406451077fe32F1F29: teller.addChain(30184,true,true,0x8DF1F39cf82525969689c5da0Ea8E9CB36e93238,300000); authority.setPublicCapability(teller,bridge,true); manager.setManageRoot(strategist,0xeaa8adb7f55bb3ac07646cf0cbdccbef6e751d8f8f8c3516d1e5a66e63d70b3e)",
     "txBuilderVersion": "1.16.5"
   },
   "transactions": [
@@ -25,7 +25,7 @@
     {
       "to": "0xde292D873bacb930c1C626E23D6A8f379f7eFDb4",
       "value": "0",
-      "data": "0x21801a990000000000000000000000006f3334ec6355ed6f70100cd1cd6736505cd0f9b5c33e88e650f1c22b7eddf6332ebc33c469a5a7b7171277ee5c857518b82f7d4c",
+      "data": "0x21801a990000000000000000000000006f3334ec6355ed6f70100cd1cd6736505cd0f9b5eaa8adb7f55bb3ac07646cf0cbdccbef6e751d8f8f8c3516d1e5a66e63d70b3e",
       "contractMethod": null,
       "contractInputsValues": null
     }
