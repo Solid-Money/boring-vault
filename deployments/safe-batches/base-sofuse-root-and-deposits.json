@@ -1,17 +1,17 @@
 {
   "version": "1.0",
   "chainId": "8453",
-  "createdAt": 1797360340617,
+  "createdAt": 1797833387556,
   "meta": {
     "name": "soFUSE Base: strategist root, deposits on",
-    "description": "3 call(s) from 0x5Eb1864D49ba5CeACc79CA861C20FcB922b5Eff3: manager.setManageRoot(strategist,0xed3b05fd71f86739cfd94ba642436b4f422ce6cfb4ac770f6115441fbdc0ff91); teller.updateAssetData(FUSE,true,true,0); authority.setPublicCapability(teller,deposit,true)",
+    "description": "3 call(s) from 0x5Eb1864D49ba5CeACc79CA861C20FcB922b5Eff3: manager.setManageRoot(strategist,0x6c176963294e688f2521bf010d6de42609e636f9cc9c938df5151df891d60ebb); teller.updateAssetData(FUSE,true,true,0); authority.setPublicCapability(teller,deposit,true)",
     "txBuilderVersion": "1.16.5"
   },
   "transactions": [
     {
       "to": "0x9d9D0C9CBc6E7C040011ED861d8f3aa91CBf2aE1",
       "value": "0",
-      "data": "0x21801a990000000000000000000000006f3334ec6355ed6f70100cd1cd6736505cd0f9b5ed3b05fd71f86739cfd94ba642436b4f422ce6cfb4ac770f6115441fbdc0ff91",
+      "data": "0x21801a990000000000000000000000006f3334ec6355ed6f70100cd1cd6736505cd0f9b56c176963294e688f2521bf010d6de42609e636f9cc9c938df5151df891d60ebb",
       "contractMethod": null,
       "contractInputsValues": null
     },

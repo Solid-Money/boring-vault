@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "chainId": "122",
-  "createdAt": 1797360340547,
+  "createdAt": 1797833387371,
   "meta": {
     "name": "soFUSE Fuse: Base pathway DVN/executor config",
     "description": "2 call(s) from 0x03709784c96aeaAa9Dd38Df14A23e996681b2C66: endpoint.setConfig(soFUSE teller, sendLib, Base ULN 5 conf + executor); endpoint.setConfig(soFUSE teller, receiveLib, Base ULN 10 conf)",

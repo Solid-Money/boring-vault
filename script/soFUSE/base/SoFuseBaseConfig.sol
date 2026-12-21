@@ -126,7 +126,11 @@ abstract contract SoFuseBaseConfig {
     address internal constant FUSE_DVN_B = 0x809CDE2AfcF8627312E87a6a7bbFFaB3F8F347c7;
 
     // ── Decoder (CREATE2 through forge-std CREATE2_FACTORY 0x4e59…956C; same address on Fuse and Base for one build) ──
-    bytes32 internal constant DECODER_SALT = keccak256("solid.soFUSE.SolidSoFuseDecoderAndSanitizer.v1");
+    // V1 (salt ".v1", 0xb616A95011A37871Fb17f7F887b6105212b02176 on Fuse and Base, deployed 2026-12-15)
+    // left adapterParams free, which let a strategist key pay a LayerZero airdrop out of the vault. It
+    // was never in a live root. V2 sanitizes adapterParams; every root uses V2.
+    address internal constant DECODER_V1 = 0xb616A95011A37871Fb17f7F887b6105212b02176;
+    bytes32 internal constant DECODER_SALT = keccak256("solid.soFUSE.SolidSoFuseDecoderAndSanitizer.v2");
 
     // Deployed addresses are recorded here by DeploySoFuseBase and read by the other scripts.
     string internal constant RECORD = "deployments/addresses/Base/soFUSE.json";
