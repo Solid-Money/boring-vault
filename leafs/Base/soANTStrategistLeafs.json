@@ -1,0 +1,436 @@
+{
+  "metadata": {
+    "BoringVaultAddress": "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d",
+    "ManagerAddress": "0x867EbeA7aae567B61d3B6D2658d8244a6B0800d3",
+    "AccountantAddress": "0x1E1073f1eB0248FB676875aC202715999630bDf1",
+    "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+    "SwapDecoderAndSanitizerAddress": "0xb33c8F0b0816fd147FCF896C594a3ef408845e2C",
+    "Strategist": "0x6f3334EC6355eD6f70100Cd1Cd6736505cd0F9b5",
+    "ManageRoot": "0x19feccbaa37c01009aa0ef5291c3acf0d9ab25c322c51e374659911df51e0107",
+    "LeafCount": 19,
+    "DigestComposition": [
+      "Bytes20(DECODER_AND_SANITIZER_ADDRESS)",
+      "Bytes20(TARGET_ADDRESS)",
+      "Bytes1(CAN_SEND_VALUE)",
+      "Bytes4(TARGET_FUNCTION_SELECTOR)",
+      "Bytes{N*20}(ADDRESS_ARGUMENT_0,...,ADDRESS_ARGUMENT_N)"
+    ]
+  },
+  "leafs": [
+    {
+      "Description": "Approve the SuperVault to take the stock token",
+      "FunctionSignature": "approve(address,uint256)",
+      "FunctionSelector": "0x095ea7b3",
+      "TargetAddress": "0xb20000000000000000000016e38FD364d271Ba28",
+      "AddressArguments": [
+        "0x3ffce79a4ac139dded4c171c62ea51f50fc7c960"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+      "PackedArgumentAddresses": "0x3ffce79a4ac139dded4c171c62ea51f50fc7c960",
+      "LeafDigest": "0x86cef8d9381264cf5b7ccde0bae1a94754cb0bdcce14ecd512af7f7e7ba6b108",
+      "Proof": [
+        "0xdded91b8417976e61b76db6cf0c3164da9a8bbe3be43e044ab341efd3a9fa7c6",
+        "0x0924b03a8632c7d5c672fa25bce3fedb678b6d40d983a29128a1e4e11e629e26",
+        "0x90175a2ed105bae0f5b2f7b10f670d5eab4900b42063c88d04e3dcfe4d44885d",
+        "0x09878bdf6e88f947f27ce2b475c2336d4398b3cf837ead9d05245581479e42d8",
+        "0x1f98885cd38a2b777b662c89ec6ef21c4ef17fd1f12efe530412cebaac3ba053"
+      ]
+    },
+    {
+      "Description": "Deposit the stock token into the SuperVault",
+      "FunctionSignature": "deposit(uint256,address)",
+      "FunctionSelector": "0x6e553f65",
+      "TargetAddress": "0x3ffce79a4ac139dded4c171c62ea51f50fc7c960",
+      "AddressArguments": [
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+      "PackedArgumentAddresses": "0xd1da346d1037b64bf05345a17bfb60c2e8e04f8d",
+      "LeafDigest": "0xdded91b8417976e61b76db6cf0c3164da9a8bbe3be43e044ab341efd3a9fa7c6",
+      "Proof": [
+        "0x86cef8d9381264cf5b7ccde0bae1a94754cb0bdcce14ecd512af7f7e7ba6b108",
+        "0x0924b03a8632c7d5c672fa25bce3fedb678b6d40d983a29128a1e4e11e629e26",
+        "0x90175a2ed105bae0f5b2f7b10f670d5eab4900b42063c88d04e3dcfe4d44885d",
+        "0x09878bdf6e88f947f27ce2b475c2336d4398b3cf837ead9d05245581479e42d8",
+        "0x1f98885cd38a2b777b662c89ec6ef21c4ef17fd1f12efe530412cebaac3ba053"
+      ]
+    },
+    {
+      "Description": "Mint SuperVault shares with the stock token",
+      "FunctionSignature": "mint(uint256,address)",
+      "FunctionSelector": "0x94bf804d",
+      "TargetAddress": "0x3ffce79a4ac139dded4c171c62ea51f50fc7c960",
+      "AddressArguments": [
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+      "PackedArgumentAddresses": "0xd1da346d1037b64bf05345a17bfb60c2e8e04f8d",
+      "LeafDigest": "0x258b578043232292ef2a846ee88c0a06bc9fb8a5961ad350b33fa3f7d477b652",
+      "Proof": [
+        "0x586bc077dbffac1e13bb298325f017300d679fd9984ae047c12ce51f953540db",
+        "0x0a4602ad62ba41c9bdcc325445dd8191fb63f647af96f88315894f3484766857",
+        "0x90175a2ed105bae0f5b2f7b10f670d5eab4900b42063c88d04e3dcfe4d44885d",
+        "0x09878bdf6e88f947f27ce2b475c2336d4398b3cf837ead9d05245581479e42d8",
+        "0x1f98885cd38a2b777b662c89ec6ef21c4ef17fd1f12efe530412cebaac3ba053"
+      ]
+    },
+    {
+      "Description": "Request to redeem SuperVault shares",
+      "FunctionSignature": "requestRedeem(uint256,address,address)",
+      "FunctionSelector": "0x7d41c86e",
+      "TargetAddress": "0x3ffce79a4ac139dded4c171c62ea51f50fc7c960",
+      "AddressArguments": [
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d",
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+      "PackedArgumentAddresses": "0xd1da346d1037b64bf05345a17bfb60c2e8e04f8dd1da346d1037b64bf05345a17bfb60c2e8e04f8d",
+      "LeafDigest": "0x586bc077dbffac1e13bb298325f017300d679fd9984ae047c12ce51f953540db",
+      "Proof": [
+        "0x258b578043232292ef2a846ee88c0a06bc9fb8a5961ad350b33fa3f7d477b652",
+        "0x0a4602ad62ba41c9bdcc325445dd8191fb63f647af96f88315894f3484766857",
+        "0x90175a2ed105bae0f5b2f7b10f670d5eab4900b42063c88d04e3dcfe4d44885d",
+        "0x09878bdf6e88f947f27ce2b475c2336d4398b3cf837ead9d05245581479e42d8",
+        "0x1f98885cd38a2b777b662c89ec6ef21c4ef17fd1f12efe530412cebaac3ba053"
+      ]
+    },
+    {
+      "Description": "Cancel the pending redeem request",
+      "FunctionSignature": "cancelRedeemRequest(uint256,address)",
+      "FunctionSelector": "0x2b9d9c1f",
+      "TargetAddress": "0x3ffce79a4ac139dded4c171c62ea51f50fc7c960",
+      "AddressArguments": [
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+      "PackedArgumentAddresses": "0xd1da346d1037b64bf05345a17bfb60c2e8e04f8d",
+      "LeafDigest": "0x4c5b7e911a2848dc39800d99e61ab8a03ba0dc45c078b8ff09d6187b832c65ca",
+      "Proof": [
+        "0xb516c18f67dae9e358ef560e4eab93600af8a590fbf8c2ed9af02b2aa4267778",
+        "0x05698928fdbef594a59be7b1632abd9fed0cac77fc44548c29b4c9b3bfcf380f",
+        "0x15b0b3de833649e51dd909d5f0c5b88dc8282abd41a5a901e18315362540dd1d",
+        "0x09878bdf6e88f947f27ce2b475c2336d4398b3cf837ead9d05245581479e42d8",
+        "0x1f98885cd38a2b777b662c89ec6ef21c4ef17fd1f12efe530412cebaac3ba053"
+      ]
+    },
+    {
+      "Description": "Take back the shares of a cancelled redeem request",
+      "FunctionSignature": "claimCancelRedeemRequest(uint256,address,address)",
+      "FunctionSelector": "0x00a06d19",
+      "TargetAddress": "0x3ffce79a4ac139dded4c171c62ea51f50fc7c960",
+      "AddressArguments": [
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d",
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+      "PackedArgumentAddresses": "0xd1da346d1037b64bf05345a17bfb60c2e8e04f8dd1da346d1037b64bf05345a17bfb60c2e8e04f8d",
+      "LeafDigest": "0xb516c18f67dae9e358ef560e4eab93600af8a590fbf8c2ed9af02b2aa4267778",
+      "Proof": [
+        "0x4c5b7e911a2848dc39800d99e61ab8a03ba0dc45c078b8ff09d6187b832c65ca",
+        "0x05698928fdbef594a59be7b1632abd9fed0cac77fc44548c29b4c9b3bfcf380f",
+        "0x15b0b3de833649e51dd909d5f0c5b88dc8282abd41a5a901e18315362540dd1d",
+        "0x09878bdf6e88f947f27ce2b475c2336d4398b3cf837ead9d05245581479e42d8",
+        "0x1f98885cd38a2b777b662c89ec6ef21c4ef17fd1f12efe530412cebaac3ba053"
+      ]
+    },
+    {
+      "Description": "Claim a fulfilled redeem request by assets",
+      "FunctionSignature": "withdraw(uint256,address,address)",
+      "FunctionSelector": "0xb460af94",
+      "TargetAddress": "0x3ffce79a4ac139dded4c171c62ea51f50fc7c960",
+      "AddressArguments": [
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d",
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+      "PackedArgumentAddresses": "0xd1da346d1037b64bf05345a17bfb60c2e8e04f8dd1da346d1037b64bf05345a17bfb60c2e8e04f8d",
+      "LeafDigest": "0xd88f0c8ebce0b1323d6a01d2e1729534747f297d0217614249861fedfc707f20",
+      "Proof": [
+        "0x7069cf95bb5b9835b8f7c9176a0210e661fa97a8f928174e866a6bb485bb180b",
+        "0x45bd850697d2e1193a414364588993d6889ad2edc30ed35694963cd1cf233657",
+        "0x15b0b3de833649e51dd909d5f0c5b88dc8282abd41a5a901e18315362540dd1d",
+        "0x09878bdf6e88f947f27ce2b475c2336d4398b3cf837ead9d05245581479e42d8",
+        "0x1f98885cd38a2b777b662c89ec6ef21c4ef17fd1f12efe530412cebaac3ba053"
+      ]
+    },
+    {
+      "Description": "Claim a fulfilled redeem request by shares",
+      "FunctionSignature": "redeem(uint256,address,address)",
+      "FunctionSelector": "0xba087652",
+      "TargetAddress": "0x3ffce79a4ac139dded4c171c62ea51f50fc7c960",
+      "AddressArguments": [
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d",
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+      "PackedArgumentAddresses": "0xd1da346d1037b64bf05345a17bfb60c2e8e04f8dd1da346d1037b64bf05345a17bfb60c2e8e04f8d",
+      "LeafDigest": "0x7069cf95bb5b9835b8f7c9176a0210e661fa97a8f928174e866a6bb485bb180b",
+      "Proof": [
+        "0xd88f0c8ebce0b1323d6a01d2e1729534747f297d0217614249861fedfc707f20",
+        "0x45bd850697d2e1193a414364588993d6889ad2edc30ed35694963cd1cf233657",
+        "0x15b0b3de833649e51dd909d5f0c5b88dc8282abd41a5a901e18315362540dd1d",
+        "0x09878bdf6e88f947f27ce2b475c2336d4398b3cf837ead9d05245581479e42d8",
+        "0x1f98885cd38a2b777b662c89ec6ef21c4ef17fd1f12efe530412cebaac3ba053"
+      ]
+    },
+    {
+      "Description": "Claim Merkl rewards in 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "FunctionSignature": "claim(address[],address[],uint256[],bytes32[][])",
+      "FunctionSelector": "0x71ee95c0",
+      "TargetAddress": "0x3Ef3D8bA38EBe18DB133cEc108f4D14CE00Dd9Ae",
+      "AddressArguments": [
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+      "PackedArgumentAddresses": "0xd1da346d1037b64bf05345a17bfb60c2e8e04f8d833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "LeafDigest": "0x54d126cec04ceeff6d842bcba65a6199ed7f79c3e43004ac1b00e2ba6e772d72",
+      "Proof": [
+        "0xc4e4da0726b1fe1fee1d9e8c3b52a24f76e905798880f6f8f1867f334b86fae9",
+        "0xf4f0195a25cdb0309c702d99de0444e54062aa8d2666e66fdeec5fc51c189067",
+        "0x7e6e1d578676e6228fc15d78068dda8a2670bd92d82928324b1a1fcd355c31ee",
+        "0x42290f628e711a1299d260febf95e45c46cfe7b5ae6f5212c439d1a34cec9884",
+        "0x1f98885cd38a2b777b662c89ec6ef21c4ef17fd1f12efe530412cebaac3ba053"
+      ]
+    },
+    {
+      "Description": "Claim Merkl rewards in 0x2c71f70e2Ec720AE061Ae7E0316fC9654d94f417",
+      "FunctionSignature": "claim(address[],address[],uint256[],bytes32[][])",
+      "FunctionSelector": "0x71ee95c0",
+      "TargetAddress": "0x3Ef3D8bA38EBe18DB133cEc108f4D14CE00Dd9Ae",
+      "AddressArguments": [
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d",
+        "0x2c71f70e2Ec720AE061Ae7E0316fC9654d94f417"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+      "PackedArgumentAddresses": "0xd1da346d1037b64bf05345a17bfb60c2e8e04f8d2c71f70e2ec720ae061ae7e0316fc9654d94f417",
+      "LeafDigest": "0xc4e4da0726b1fe1fee1d9e8c3b52a24f76e905798880f6f8f1867f334b86fae9",
+      "Proof": [
+        "0x54d126cec04ceeff6d842bcba65a6199ed7f79c3e43004ac1b00e2ba6e772d72",
+        "0xf4f0195a25cdb0309c702d99de0444e54062aa8d2666e66fdeec5fc51c189067",
+        "0x7e6e1d578676e6228fc15d78068dda8a2670bd92d82928324b1a1fcd355c31ee",
+        "0x42290f628e711a1299d260febf95e45c46cfe7b5ae6f5212c439d1a34cec9884",
+        "0x1f98885cd38a2b777b662c89ec6ef21c4ef17fd1f12efe530412cebaac3ba053"
+      ]
+    },
+    {
+      "Description": "Claim Merkl rewards in every reward token",
+      "FunctionSignature": "claim(address[],address[],uint256[],bytes32[][])",
+      "FunctionSelector": "0x71ee95c0",
+      "TargetAddress": "0x3Ef3D8bA38EBe18DB133cEc108f4D14CE00Dd9Ae",
+      "AddressArguments": [
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d",
+        "0x2c71f70e2Ec720AE061Ae7E0316fC9654d94f417"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+      "PackedArgumentAddresses": "0xd1da346d1037b64bf05345a17bfb60c2e8e04f8d833589fcd6edb6e08f4c7c32d4f71b54bda02913d1da346d1037b64bf05345a17bfb60c2e8e04f8d2c71f70e2ec720ae061ae7e0316fc9654d94f417",
+      "LeafDigest": "0x8404feb0cde0a064e9590b29e17e3137f2d2537d0ff81b4a75eed3b3a94e93f5",
+      "Proof": [
+        "0xac419bad487f875960311d07f7966cc7021649f50187ccd29af986e510d72a56",
+        "0x7409caa558e059abd003fd1127fde7cceaca2d5d141c018c7bdf8979c3895120",
+        "0x7e6e1d578676e6228fc15d78068dda8a2670bd92d82928324b1a1fcd355c31ee",
+        "0x42290f628e711a1299d260febf95e45c46cfe7b5ae6f5212c439d1a34cec9884",
+        "0x1f98885cd38a2b777b662c89ec6ef21c4ef17fd1f12efe530412cebaac3ba053"
+      ]
+    },
+    {
+      "Description": "Request to redeem sUP for UP",
+      "FunctionSignature": "requestRedeem(uint256,address,address)",
+      "FunctionSelector": "0x7d41c86e",
+      "TargetAddress": "0x2c71f70e2Ec720AE061Ae7E0316fC9654d94f417",
+      "AddressArguments": [
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d",
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+      "PackedArgumentAddresses": "0xd1da346d1037b64bf05345a17bfb60c2e8e04f8dd1da346d1037b64bf05345a17bfb60c2e8e04f8d",
+      "LeafDigest": "0xac419bad487f875960311d07f7966cc7021649f50187ccd29af986e510d72a56",
+      "Proof": [
+        "0x8404feb0cde0a064e9590b29e17e3137f2d2537d0ff81b4a75eed3b3a94e93f5",
+        "0x7409caa558e059abd003fd1127fde7cceaca2d5d141c018c7bdf8979c3895120",
+        "0x7e6e1d578676e6228fc15d78068dda8a2670bd92d82928324b1a1fcd355c31ee",
+        "0x42290f628e711a1299d260febf95e45c46cfe7b5ae6f5212c439d1a34cec9884",
+        "0x1f98885cd38a2b777b662c89ec6ef21c4ef17fd1f12efe530412cebaac3ba053"
+      ]
+    },
+    {
+      "Description": "Claim the UP of a fulfilled sUP redeem",
+      "FunctionSignature": "withdraw(uint256,address,address)",
+      "FunctionSelector": "0xb460af94",
+      "TargetAddress": "0x2c71f70e2Ec720AE061Ae7E0316fC9654d94f417",
+      "AddressArguments": [
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d",
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+      "PackedArgumentAddresses": "0xd1da346d1037b64bf05345a17bfb60c2e8e04f8dd1da346d1037b64bf05345a17bfb60c2e8e04f8d",
+      "LeafDigest": "0x81b741a3f8ee829037b9452dcfc863859826cfb92e89625f43a02a6c1e227169",
+      "Proof": [
+        "0xda1fac000c351cce4e671be04bb3e1686b78162dde727764b06ab096cc9ce959",
+        "0x3d59b2aad0cbfe23ee67417a6e1bbb366ab3ba311e143f3aa64b8c5fbef36720",
+        "0x2bb94b8118f1f60da36ba15a9e516ff25ff5a573273db4daa04b8de539f720e6",
+        "0x42290f628e711a1299d260febf95e45c46cfe7b5ae6f5212c439d1a34cec9884",
+        "0x1f98885cd38a2b777b662c89ec6ef21c4ef17fd1f12efe530412cebaac3ba053"
+      ]
+    },
+    {
+      "Description": "Cancel the pending sUP redeem",
+      "FunctionSignature": "cancelRedeemRequest(uint256,address)",
+      "FunctionSelector": "0x2b9d9c1f",
+      "TargetAddress": "0x2c71f70e2Ec720AE061Ae7E0316fC9654d94f417",
+      "AddressArguments": [
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+      "PackedArgumentAddresses": "0xd1da346d1037b64bf05345a17bfb60c2e8e04f8d",
+      "LeafDigest": "0xda1fac000c351cce4e671be04bb3e1686b78162dde727764b06ab096cc9ce959",
+      "Proof": [
+        "0x81b741a3f8ee829037b9452dcfc863859826cfb92e89625f43a02a6c1e227169",
+        "0x3d59b2aad0cbfe23ee67417a6e1bbb366ab3ba311e143f3aa64b8c5fbef36720",
+        "0x2bb94b8118f1f60da36ba15a9e516ff25ff5a573273db4daa04b8de539f720e6",
+        "0x42290f628e711a1299d260febf95e45c46cfe7b5ae6f5212c439d1a34cec9884",
+        "0x1f98885cd38a2b777b662c89ec6ef21c4ef17fd1f12efe530412cebaac3ba053"
+      ]
+    },
+    {
+      "Description": "Take back the sUP of a cancelled redeem",
+      "FunctionSignature": "claimCancelRedeemRequest(uint256,address,address)",
+      "FunctionSelector": "0x00a06d19",
+      "TargetAddress": "0x2c71f70e2Ec720AE061Ae7E0316fC9654d94f417",
+      "AddressArguments": [
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d",
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+      "PackedArgumentAddresses": "0xd1da346d1037b64bf05345a17bfb60c2e8e04f8dd1da346d1037b64bf05345a17bfb60c2e8e04f8d",
+      "LeafDigest": "0xa46f3c3a19c27762d4867b28ed26222a54e88e8aa0e7822cc3992f6352151123",
+      "Proof": [
+        "0x764224400d3565779b4824dfbc03ab908c1738b3098ceceb5a4b57908d708dc3",
+        "0xda7376483b7b486fbfdd552b1bc1b67ad1f5dc51cd6ac556d10b4256bc7d2339",
+        "0x2bb94b8118f1f60da36ba15a9e516ff25ff5a573273db4daa04b8de539f720e6",
+        "0x42290f628e711a1299d260febf95e45c46cfe7b5ae6f5212c439d1a34cec9884",
+        "0x1f98885cd38a2b777b662c89ec6ef21c4ef17fd1f12efe530412cebaac3ba053"
+      ]
+    },
+    {
+      "Description": "Approve KyberSwap to take USDC",
+      "FunctionSignature": "approve(address,uint256)",
+      "FunctionSelector": "0x095ea7b3",
+      "TargetAddress": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "AddressArguments": [
+        "0x6131B5fae19EA4f9D964eAc0408E4408b66337b5"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+      "PackedArgumentAddresses": "0x6131b5fae19ea4f9d964eac0408e4408b66337b5",
+      "LeafDigest": "0x764224400d3565779b4824dfbc03ab908c1738b3098ceceb5a4b57908d708dc3",
+      "Proof": [
+        "0xa46f3c3a19c27762d4867b28ed26222a54e88e8aa0e7822cc3992f6352151123",
+        "0xda7376483b7b486fbfdd552b1bc1b67ad1f5dc51cd6ac556d10b4256bc7d2339",
+        "0x2bb94b8118f1f60da36ba15a9e516ff25ff5a573273db4daa04b8de539f720e6",
+        "0x42290f628e711a1299d260febf95e45c46cfe7b5ae6f5212c439d1a34cec9884",
+        "0x1f98885cd38a2b777b662c89ec6ef21c4ef17fd1f12efe530412cebaac3ba053"
+      ]
+    },
+    {
+      "Description": "Approve KyberSwap to take UP",
+      "FunctionSignature": "approve(address,uint256)",
+      "FunctionSelector": "0x095ea7b3",
+      "TargetAddress": "0x5b2193fDc451C1f847bE09CA9d13A4Bf60f8c86B",
+      "AddressArguments": [
+        "0x6131B5fae19EA4f9D964eAc0408E4408b66337b5"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+      "PackedArgumentAddresses": "0x6131b5fae19ea4f9d964eac0408e4408b66337b5",
+      "LeafDigest": "0xc3ea6bb61d0b9fa9cc866eec23f3bfbd03e170b407033efcb46ffdd37210da8b",
+      "Proof": [
+        "0x7d0cd73a54a26d559016f4c69cfca8ae257398ce2212c816442eda1c552dcfb2",
+        "0x397ece41a334e7837f450af4e6deb44a0a0e3ea5abf5c32eadfd2439f0bf88f2",
+        "0xc50045a5fa0932d0c37c5aa01b9c08c5789cbb6a59bedb7111f1193347fdbcb3"
+      ]
+    },
+    {
+      "Description": "Swap USDC into the stock token on KyberSwap",
+      "FunctionSignature": "swap((address,address,bytes,(address,address,address[],uint256[],address[],uint256[],address,uint256,uint256,uint256,bytes),bytes))",
+      "FunctionSelector": "0xe21fd0e9",
+      "TargetAddress": "0x6131B5fae19EA4f9D964eAc0408E4408b66337b5",
+      "AddressArguments": [
+        "0x8F10B468b06c6FD214B65F87778827F7D113f996",
+        "0x0000000000000000000000000000000000000000",
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "0xb20000000000000000000016e38FD364d271Ba28",
+        [
+          "0x8F10B468b06c6FD214B65F87778827F7D113f996"
+        ],
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d"
+      ],
+      "AddressArgumentTypes": [
+        "address",
+        "address",
+        "address",
+        "address",
+        "address[]",
+        "address"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0xb33c8F0b0816fd147FCF896C594a3ef408845e2C",
+      "PackedArgumentAddresses": "0x8f10b468b06c6fd214b65f87778827f7d113f9960000000000000000000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda02913b20000000000000000000016e38fd364d271ba280000000000000000000000008f10b468b06c6fd214b65f87778827f7d113f996d1da346d1037b64bf05345a17bfb60c2e8e04f8d",
+      "LeafDigest": "0x7d0cd73a54a26d559016f4c69cfca8ae257398ce2212c816442eda1c552dcfb2",
+      "Proof": [
+        "0xc3ea6bb61d0b9fa9cc866eec23f3bfbd03e170b407033efcb46ffdd37210da8b",
+        "0x397ece41a334e7837f450af4e6deb44a0a0e3ea5abf5c32eadfd2439f0bf88f2",
+        "0xc50045a5fa0932d0c37c5aa01b9c08c5789cbb6a59bedb7111f1193347fdbcb3"
+      ]
+    },
+    {
+      "Description": "Swap UP into the stock token on KyberSwap",
+      "FunctionSignature": "swap((address,address,bytes,(address,address,address[],uint256[],address[],uint256[],address,uint256,uint256,uint256,bytes),bytes))",
+      "FunctionSelector": "0xe21fd0e9",
+      "TargetAddress": "0x6131B5fae19EA4f9D964eAc0408E4408b66337b5",
+      "AddressArguments": [
+        "0x8F10B468b06c6FD214B65F87778827F7D113f996",
+        "0x0000000000000000000000000000000000000000",
+        "0x5b2193fDc451C1f847bE09CA9d13A4Bf60f8c86B",
+        "0xb20000000000000000000016e38FD364d271Ba28",
+        [
+          "0x8F10B468b06c6FD214B65F87778827F7D113f996"
+        ],
+        "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d"
+      ],
+      "AddressArgumentTypes": [
+        "address",
+        "address",
+        "address",
+        "address",
+        "address[]",
+        "address"
+      ],
+      "CanSendValue": false,
+      "DecoderAndSanitizerAddress": "0xb33c8F0b0816fd147FCF896C594a3ef408845e2C",
+      "PackedArgumentAddresses": "0x8f10b468b06c6fd214b65f87778827f7d113f99600000000000000000000000000000000000000005b2193fdc451c1f847be09ca9d13a4bf60f8c86bb20000000000000000000016e38fd364d271ba280000000000000000000000008f10b468b06c6fd214b65f87778827f7d113f996d1da346d1037b64bf05345a17bfb60c2e8e04f8d",
+      "LeafDigest": "0x397ece41a334e7837f450af4e6deb44a0a0e3ea5abf5c32eadfd2439f0bf88f2",
+      "Proof": [
+        "0x37ca577e5d93b3cf9846cc9bab872860e64075afd3f53dbed0020db1af0ff8c9",
+        "0xc50045a5fa0932d0c37c5aa01b9c08c5789cbb6a59bedb7111f1193347fdbcb3"
+      ]
+    }
+  ]
+}

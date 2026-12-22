@@ -1,0 +1,53 @@
+{
+  "network": "base",
+  "chainId": 8453,
+  "config": {
+    "vaultTokenName": "Solid ANT",
+    "vaultTokenSymbol": "soANT",
+    "baseAsset": "0xb20000000000000000000016e38FD364d271Ba28",
+    "superVault": "0x3ffce79a4ac139dded4c171c62ea51f50fc7c960",
+    "rewardTokens": [
+      "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "0x2c71f70e2Ec720AE061Ae7E0316fC9654d94f417"
+    ],
+    "deployer": "0x3B694d634981Ace4B64a27c48bffe19f1447779B",
+    "payoutAddress": "0x6c404c244e1aD2E1CE525492EbBd4a9C12E458aa",
+    "strategist": "0x6f3334EC6355eD6f70100Cd1Cd6736505cd0F9b5",
+    "rateUpdater": "0xBE7cDa9d1F046e90A898d01F686f4176b0d8b33F",
+    "solverOperator": "0xB3C9c452DFD32AAa6Aa70ce64B236A23F1E6b53D",
+    "formerSolverOperators": [],
+    "owner": "0x5Eb1864D49ba5CeACc79CA861C20FcB922b5Eff3",
+    "ownerSafe": {
+      "owners": [
+        "0x26F9A59F0F0e92e8a8d6f835d57657a3a3b51103",
+        "0x2B30BD61C63DA8E528935A8589866D0509c39a50",
+        "0x3B694d634981Ace4B64a27c48bffe19f1447779B",
+        "0x63A61a31F087295a2b3fbE6F546913Ccbe8127e8"
+      ],
+      "threshold": 3
+    }
+  },
+  "contracts": {
+    "RolesAuthority": "0x45A4B07A48bec8c2CCE367d934629Cc89F8a670B",
+    "BoringVault": "0xD1DA346d1037B64BF05345A17bFb60C2E8e04F8d",
+    "Accountant": "0x1E1073f1eB0248FB676875aC202715999630bDf1",
+    "Teller": "0x592F9D1f053F7057772145F901862eb873032517",
+    "Manager": "0x867EbeA7aae567B61d3B6D2658d8244a6B0800d3",
+    "BoringQueue": "0x314a695e6EC4B3255D10AEA1D2fF4C9407a3CEf9",
+    "BoringSolver": "0xbB62381B4bD2Cf712918607D7E39E42712bF7Ec5",
+    "Decoder": "0x94bdA2624defec33a0447399Aa8D9E7Eca3c9E13",
+    "SwapDecoder": "0xb33c8F0b0816fd147FCF896C594a3ef408845e2C"
+  },
+  "done": [
+    "deployAllStarted",
+    "deployAll",
+    "setRolesConfig",
+    "setSolverRoles",
+    "setQueuePublicCapabilities",
+    "setBeforeTransferHook",
+    "configureTeller",
+    "setWithdrawAsset",
+    "setAuthorities",
+    "setManageRoot"
+  ]
+}
